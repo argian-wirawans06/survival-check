@@ -1,5 +1,19 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-07 — TWEAK: Share text opens with ✅ + symbol gets a $ cashtag (Ren's instruction)
+
+- **What:** two share-text-only changes in `shareText()` (app.js):
+  the leading emoji is now ✅ (was 🛟) — posts open "✅ I checked …" —
+  and the token symbol carries a **$ cashtag** ("✅ I checked Moo Deng
+  ($MOODENG) on Survival Check:") so X surfaces the token's chart.
+  Share text only: the 🛟 branding on the site itself (favicon, header
+  brand mark) is unchanged, and the PNG card's footer line — a separate
+  hard-coded canvas string ("🛟 Survival Check · Data: CoinGecko · …"),
+  not part of `shareText()` — is also left as-is.
+- **Verification:** `scripts/verify.py` gained assertions (share href
+  must start with the encoded ✅, contain no encoded 🛟, and carry the
+  encoded $ cashtag) — **26/26 checks passed**, zero JS errors.
+
 ## 2026-12-07 — FIX: Share text trimmed to fit non-premium X (Ren's instruction)
 
 - **What:** the footer line "(Data: CoinGecko · Scores are signals, not

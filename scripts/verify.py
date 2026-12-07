@@ -103,6 +103,10 @@ with sync_playwright() as pw:
     check("share: old copy-text box is gone", page.locator("#share-text").count() == 0)
     check("share: footer disclaimer line removed (280-char fit)",
           "financial%20advice" not in href and "Data%3A%20CoinGecko" not in href, "")
+    check("share: text starts with green check ✅, lifebuoy gone",
+          "%E2%9C%85%20I%20checked" in href and "%F0%9F%9B%9F" not in href, href[:48])
+    check("share: symbol carries $ cashtag",
+          "%24ZEREBRO" in href, next((p for p in href.split("%0A") if "ZEREBRO" in p), "missing"))
     with page.expect_download(timeout=15000) as dl:
         page.click("#save-card")
     download = dl.value

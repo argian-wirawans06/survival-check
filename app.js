@@ -247,7 +247,7 @@ function showResult(coin, opts = {}) {
 function shareText(coin) {
   const s = coin._score, v = S.VERDICTS[s.verdict];
   const social = socialShareLine(coin);
-  return `🛟 I checked ${coin.name} (${coin.symbol.toUpperCase()}) on Survival Check:\n` +
+  return `✅ I checked ${coin.name} ($${coin.symbol.toUpperCase()}) on Survival Check:\n` +
     `Survival Score: ${s.total}/100 — ${v.label} ${v.emoji}\n` +
     `${v.blurb}\n` +
     (social ? `${social}\n` : '') +
