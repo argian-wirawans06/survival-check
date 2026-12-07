@@ -251,8 +251,7 @@ function shareText(coin) {
     `Survival Score: ${s.total}/100 — ${v.label} ${v.emoji}\n` +
     `${v.blurb}\n` +
     (social ? `${social}\n` : '') +
-    `Check your token 👉 ${CFG.appUrl}\n` +
-    `(Data: CoinGecko · Scores are signals, not financial advice)`;
+    `Check your token 👉 ${CFG.appUrl}`;
 }
 
 async function drawShareCard(coin) {

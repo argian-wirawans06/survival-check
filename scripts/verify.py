@@ -101,6 +101,8 @@ with sync_playwright() as pw:
     check("share: href carries encoded Socials line", "Socials%3A" in href,
           next((p for p in href.split("%0A") if p.startswith("Socials")), "missing"))
     check("share: old copy-text box is gone", page.locator("#share-text").count() == 0)
+    check("share: footer disclaimer line removed (280-char fit)",
+          "financial%20advice" not in href and "Data%3A%20CoinGecko" not in href, "")
     with page.expect_download(timeout=15000) as dl:
         page.click("#save-card")
     download = dl.value

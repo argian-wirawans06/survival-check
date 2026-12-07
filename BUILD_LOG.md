@@ -1,5 +1,24 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-07 — FIX: Share text trimmed to fit non-premium X (Ren's instruction)
+
+- **What:** the footer line "(Data: CoinGecko · Scores are signals, not
+  financial advice)" is removed from the **share text only**
+  (`shareText()` in app.js) — non-premium X accounts cap posts at 280
+  characters and the footer pushed typical posts over. The on-page
+  footer disclaimer in index.html and the line drawn on the PNG card
+  are unchanged.
+- **Length check (real snapshot data):** ZEREBRO with its Socials line
+  now posts at **264 characters** (JS length; ≈255 by X's weighted
+  count with the URL counted as 23) — inside 280. Honest edge case: an
+  extreme long-name token in the current snapshot ("Invesco Short
+  Duration US Government Securities Fund", 51-char name) still reaches
+  ~306 characters with a Socials line; no further trimming done
+  without Ren's call.
+- **Verification:** `scripts/verify.py` gained a negative assertion
+  (share href must not contain the footer line) — **24/24 checks
+  passed**, zero JS errors.
+
 ## 2026-12-07 — CHANGE: Share goes straight to X (Ren's instruction)
 
 - **What:** "share my check diarahkan ke X aja" — the primary share
