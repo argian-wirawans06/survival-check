@@ -1,5 +1,28 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-08 — TWEAK: Share line 1 is cashtag-only + Socials line tags the project (Ren's instruction)
+
+- **What:** two share-text-only changes (app.js):
+  (1) Line 1 drops the token name and parentheses — it is now ONLY the
+  $ cashtag ("✅ I checked $MOODENG on Survival Check:") so the name
+  no longer doubles with the cashtag (Ren: "langsung cashtag biar
+  gak dobel"). (2) When the token has an official X handle from the
+  Social Pulse enrichment, `socialShareLine()` appends it to the
+  Socials line ("Socials: 🟡 Quiet · @MooDengSOL") so the project gets
+  tagged in the post. No handle → the post is unchanged. Everything
+  else (score line, blurb, check-your-token line) stays.
+- **Length check (real snapshot data, new format):** MOODENG posts at
+  **268 characters** — inside the 280 non-premium limit. The previous
+  worst case, the 52-char-name "Invesco Short Duration US Government
+  Securities Fund" ($USTB, ~306 chars under the old format), now posts
+  at **268 characters** too. Worst case across ALL tokens in the
+  current snapshot under the new format is **276 characters**
+  ($ALLINDOGE) — every token now fits 280.
+- **Verification:** `scripts/verify.py` gained assertions (line 1 is
+  the encoded cashtag-only opener with no name/parens, Socials line
+  carries the encoded @handle; mobile MOODENG flow asserts $MOODENG +
+  @MooDengSOL) — **29/29 checks passed**, zero JS errors.
+
 ## 2026-12-07 — TWEAK: Share text opens with ✅ + symbol gets a $ cashtag (Ren's instruction)
 
 - **What:** two share-text-only changes in `shareText()` (app.js):

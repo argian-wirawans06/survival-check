@@ -94,11 +94,16 @@ with sync_playwright() as pw:
     href = page.locator("#share-x").get_attribute("href") or ""
     check("share: primary action is an X intent link",
           href.startswith("https://x.com/intent/post?text="), href[:64])
-    check("share: href carries encoded token + verdict",
-          "Zerebro" in href and "ZEREBRO" in href and "Built%20to%20last" in href, "")
+    check("share: line 1 is cashtag only (no name, no parens)",
+          "%E2%9C%85%20I%20checked%20%24ZEREBRO%20on%20Survival%20Check%3A" in href
+          and "(%24" not in href and "Zerebro%20(" not in href,
+          href.split("%0A")[0][:80] if href else "missing")
+    check("share: href carries encoded verdict",
+          "Built%20to%20last" in href, "")
     check("share: href carries encoded score + app URL",
           "%2F100" in href and "https%3A%2F%2Fsurvival-check.pages.dev" in href, "")
-    check("share: href carries encoded Socials line", "Socials%3A" in href,
+    check("share: href carries encoded Socials line with @handle",
+          "Socials%3A" in href and "%400xzerebro" in href,
           next((p for p in href.split("%0A") if p.startswith("Socials")), "missing"))
     check("share: old copy-text box is gone", page.locator("#share-text").count() == 0)
     check("share: footer disclaimer line removed (280-char fit)",
@@ -160,6 +165,12 @@ with sync_playwright() as pw:
     mhref = mob.locator("#share-x").get_attribute("href") or ""
     check("mobile: Share on X intent link present",
           mhref.startswith("https://x.com/intent/post?text="), mhref[:64])
+    check("mobile: share line 1 is $MOODENG cashtag only",
+          "%E2%9C%85%20I%20checked%20%24MOODENG%20on%20Survival%20Check%3A" in mhref
+          and "(%24" not in mhref, mhref.split("%0A")[0][:80] if mhref else "missing")
+    check("mobile: share Socials line carries @MooDengSOL",
+          "%40MooDengSOL" in mhref,
+          next((p for p in mhref.split("%0A") if p.startswith("Socials")), "missing"))
     mob.screenshot(path=os.path.join(SHOTS_LIVE, "social-pulse-mobile.png"), full_page=True)
     mob.close()
 

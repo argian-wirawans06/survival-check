@@ -146,7 +146,8 @@ function socialShareLine(coin) {
   const key = socialVerdictKey(coin.social);
   if (!key) return null;
   const sv = SOCIAL_VERDICTS[key];
-  return `Socials: ${sv.emoji} ${sv.label}`;
+  const handle = coin.social && coin.social.xHandle ? ` · @${coin.social.xHandle}` : '';
+  return `Socials: ${sv.emoji} ${sv.label}${handle}`;
 }
 
 /* Best-effort fallback for tokens found via live search that were never
@@ -247,7 +248,7 @@ function showResult(coin, opts = {}) {
 function shareText(coin) {
   const s = coin._score, v = S.VERDICTS[s.verdict];
   const social = socialShareLine(coin);
-  return `✅ I checked ${coin.name} ($${coin.symbol.toUpperCase()}) on Survival Check:\n` +
+  return `✅ I checked $${coin.symbol.toUpperCase()} on Survival Check:\n` +
     `Survival Score: ${s.total}/100 — ${v.label} ${v.emoji}\n` +
     `${v.blurb}\n` +
     (social ? `${social}\n` : '') +
