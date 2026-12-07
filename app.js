@@ -54,6 +54,132 @@ function renderTop() {
     el.addEventListener('click', () => showResult(state.index.get(el.dataset.id) || state.pump.find(p => p.id === el.dataset.id), { scroll: true })));
 }
 
+/* ---------------- Social Pulse ----------------
+ * Companion panel — NOT part of the 0–100 Survival Score (that methodology
+ * is shared across our Long Tail entries and stays untouched). Signals are
+ * presence data bundled into the snapshot by the fetcher: the project's
+ * official links + X follower count from CoinGecko. No paid X API is used
+ * and we cannot see actual posts, so verdicts talk about presence —
+ * never about "posting activity".
+ *
+ * Verdict rules (conservative; also documented in README.md):
+ *   🔴 Ghost town — no official X handle linked, OR the website is dead
+ *      AND CoinGecko reports a tiny X audience (<500 followers).
+ *   🟢 Alive — X handle linked AND website live AND ≥1,000 followers
+ *      AND follower trend not down more than 10%.
+ *   🟡 Quiet — has an X handle but misses an Alive condition (small or
+ *      sliding audience, dead/missing website).
+ *   No social data at all → neutral "no data" note, no verdict.
+ *
+ * Data reality (verified 2026-12-07): CoinGecko's /coins/{id} currently
+ * returns community_data: null on both Pro and public APIs — follower
+ * counts are deprecated upstream, so xFollowers is normally null. The
+ * follower-based conditions therefore only bite when a count IS
+ * reported; otherwise the verdict rests on handle + website presence.
+ * The fetcher still records counts into data/social-history.json
+ * whenever the API provides them, so trends light up automatically if
+ * the field ever comes back.
+ */
+const SOCIAL_VERDICTS = {
+  alive: { emoji: '🟢', label: 'Alive', color: '#22c55e', blurb: 'The team is still around — their X account is linked with a real audience, and the website is live.' },
+  quiet: { emoji: '🟡', label: 'Quiet', color: '#f59e0b', blurb: 'Some signs of life, but it\'s quiet — a small or shrinking audience, or a neglected website.' },
+  ghost: { emoji: '🔴', label: 'Ghost town', color: '#ef4444', blurb: 'Hardly any signs of life — no official X presence, or a dead website with barely any followers.' },
+};
+const fmtCount = n => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : String(Math.round(n));
+const hasSocialData = soc => !!(soc && (soc.xHandle || soc.telegramHandle || soc.website));
+
+function socialVerdictKey(soc) {
+  if (!hasSocialData(soc)) return null;
+  const fKnown = typeof soc.xFollowers === 'number';
+  const websiteDead = !!soc.website && soc.websiteAlive === false;
+  const trendDown = !!(soc.trend && soc.trend.pct < -10);
+  if (!soc.xHandle) return 'ghost';
+  if (websiteDead && fKnown && soc.xFollowers < 500) return 'ghost';
+  if (soc.websiteAlive === true && (!fKnown || soc.xFollowers >= 1000) && !trendDown) return 'alive';
+  return 'quiet';
+}
+
+function socialTrendHTML(soc) {
+  if (soc.trend) {
+    const p = soc.trend.pct;
+    const arrow = p > 0.5 ? '▲' : p < -0.5 ? '▼' : '→';
+    const span = soc.trend.hours >= 36 ? `the last ${Math.round(soc.trend.hours / 24)} days` : 'the last day';
+    return `<div class="social-row"><span class="icon">📈</span><span class="k">Trend</span><span>${arrow} ${p > 0 ? '+' : ''}${p}% followers over ${span}</span></div>`;
+  }
+  return `<div class="social-row"><span class="icon">📈</span><span class="k">Trend</span><span class="social-meta">Trend tracking just started — check back tomorrow</span></div>`;
+}
+
+function socialPulseHTML(coin) {
+  const soc = coin.social;
+  if (!hasSocialData(soc)) {
+    return `<div class="social"><h3>Social Pulse</h3><p class="social-none">No social data found for this token.</p></div>`;
+  }
+  const key = socialVerdictKey(soc), sv = SOCIAL_VERDICTS[key];
+  const rows = [];
+  if (soc.xHandle) {
+    const fol = typeof soc.xFollowers === 'number' ? `<span class="social-meta">${fmtCount(soc.xFollowers)} followers</span>` : '';
+    rows.push(`<div class="social-row"><span class="icon">🐦</span><span class="k">X</span><a href="https://x.com/${esc(soc.xHandle)}" target="_blank" rel="noopener">@${esc(soc.xHandle)}</a>${fol}</div>`);
+  }
+  if (soc.telegramHandle) {
+    // CoinGecko sometimes stores a private invite hash ("+AbC…") instead
+    // of a channel name — t.me/<hash> is the invite link; don't fake an @.
+    const tg = soc.telegramHandle.startsWith('+')
+      ? `<a href="https://t.me/${esc(soc.telegramHandle)}" target="_blank" rel="noopener">group invite link</a>`
+      : `<a href="https://t.me/${esc(soc.telegramHandle)}" target="_blank" rel="noopener">@${esc(soc.telegramHandle)}</a>`;
+    rows.push(`<div class="social-row"><span class="icon">✈️</span><span class="k">Telegram</span>${tg}</div>`);
+  }
+  if (soc.website) {
+    const w = soc.websiteAlive === true ? 'Live 🟢' : soc.websiteAlive === false ? 'Dead 🔴' : '—';
+    rows.push(`<div class="social-row"><span class="icon">🌐</span><span class="k">Website</span><a href="${esc(soc.website)}" target="_blank" rel="noopener">${esc(soc.website.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a><span class="social-meta">${w}</span></div>`);
+  } else {
+    rows.push(`<div class="social-row"><span class="icon">🌐</span><span class="k">Website</span><span class="social-meta">none listed</span></div>`);
+  }
+  rows.push(socialTrendHTML(soc));
+  return `<div class="social">
+    <div class="social-head"><h3>Social Pulse</h3><span class="social-chip" style="background:${sv.color}">${sv.emoji} ${sv.label}</span></div>
+    <p class="social-blurb">${sv.blurb}</p>
+    ${rows.join('')}
+  </div>`;
+}
+
+function socialShareLine(coin) {
+  const key = socialVerdictKey(coin.social);
+  if (!key) return null;
+  const sv = SOCIAL_VERDICTS[key];
+  return `Socials: ${sv.emoji} ${sv.label}`;
+}
+
+/* Best-effort fallback for tokens found via live search that were never
+ * enriched into the snapshot: DexScreener's free API exposes a pair's
+ * official socials. Anything short of a clean symbol match on Solana
+ * degrades to the plain "no social data" state. */
+async function dexSocialFallback(coin) {
+  try {
+    const r = await fetch('https://api.dexscreener.com/latest/dex/search?q=' + encodeURIComponent(coin.symbol || ''));
+    if (!r.ok) return;
+    const j = await r.json();
+    const pair = (j.pairs || []).find(p => p.chainId === 'solana' && p.baseToken &&
+      (p.baseToken.symbol || '').toLowerCase() === (coin.symbol || '').toLowerCase() && p.info);
+    if (!pair) return;
+    const soc = { xHandle: null, xFollowers: null, telegramHandle: null, website: null, websiteAlive: null, trend: null };
+    for (const s of pair.info.socials || []) {
+      const raw = String(s.handle || s.url || '').replace(/\/$/, '');
+      const handle = raw.split('/').pop().replace(/^@/, '');
+      if (!handle) continue;
+      if (s.type === 'twitter' && !soc.xHandle) soc.xHandle = handle;
+      if (s.type === 'telegram' && !soc.telegramHandle) soc.telegramHandle = handle;
+    }
+    const site = (pair.info.websites || [])[0];
+    if (site && site.url) soc.website = site.url;
+    if (!hasSocialData(soc)) return;
+    coin.social = soc;
+    if (state.current === coin) {
+      const box = document.getElementById('social-pulse');
+      if (box) box.innerHTML = socialPulseHTML(coin);
+    }
+  } catch (e) { /* best-effort only */ }
+}
+
 /* ---------------- Result card ---------------- */
 
 const CIRC = 2 * Math.PI * 84;
@@ -88,6 +214,7 @@ function showResult(coin, opts = {}) {
     <p class="verdict-blurb">${v.blurb}</p>
     ${opts.live ? '<p class="live-note">🔴 Checked live just now from CoinGecko</p>' : ''}
     <div class="why"><h3>Why this score?</h3>${rows}</div>
+    <div id="social-pulse">${socialPulseHTML(coin)}</div>
     <div class="share">
       <button id="share-btn" type="button">📣 Share my check</button>
       <p class="hint">Makes a picture card + a ready-to-paste summary for X, Telegram, anywhere.</p>
@@ -106,6 +233,7 @@ function showResult(coin, opts = {}) {
     if (k < 1) requestAnimationFrame(tick);
   })(t0);
   $('#share-btn').addEventListener('click', shareCurrent);
+  if (coin.social === undefined && opts.live) dexSocialFallback(coin);
   if (opts.scroll) $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -113,9 +241,11 @@ function showResult(coin, opts = {}) {
 
 function shareText(coin) {
   const s = coin._score, v = S.VERDICTS[s.verdict];
+  const social = socialShareLine(coin);
   return `🛟 I checked ${coin.name} (${coin.symbol.toUpperCase()}) on Survival Check:\n` +
     `Survival Score: ${s.total}/100 — ${v.label} ${v.emoji}\n` +
     `${v.blurb}\n` +
+    (social ? `${social}\n` : '') +
     `Check your token 👉 ${CFG.appUrl}\n` +
     `(Data: CoinGecko · Scores are signals, not financial advice)`;
 }

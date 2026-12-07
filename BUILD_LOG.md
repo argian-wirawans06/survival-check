@@ -1,5 +1,50 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-07 — FEATURE: Social Pulse panel (approved by Ren tonight)
+
+- **What:** a "Social Pulse" companion panel inside every result card —
+  is anyone still home at this project? Signals: official X handle (+
+  follower count when reported), Telegram, website Live 🟢/Dead 🔴
+  (server-side probe at fetch time; a 401/403 bot wall counts as live),
+  and a follower trend once history spans ≥24h. Verdict chip
+  🟢 Alive / 🟡 Quiet / 🔴 Ghost town with a plain-language one-liner;
+  tokens with no social data get a neutral "No social data found" note.
+  The share summary gains a "Socials: …" line. **The 0–100 Survival
+  Score methodology is untouched** (shared with Tracks A/B).
+- **Fetcher:** `scripts/fetch-snapshot.mjs` now enriches every snapshot
+  token via CoinGecko `/coins/{id}` (links + community_data), probes
+  websites with an 8-wide pool + one retry pass for failures ("dead" =
+  failed twice — sandbox egress flakiness produced false deads on a
+  single pass, e.g. pump.fun), and maintains
+  `data/social-history.json` (last 30 follower points per token) with
+  the trend summary embedded into the snapshot.
+- **Coverage (fresh snapshot 2026-12-07T15:56Z):** 221/221 tokens
+  enriched · 201 with an X handle · 218 with any social data · websites
+  197 live / 16 dead / 8 none listed. Verdict spread across the index:
+  182 Alive, 19 Quiet, 17 Ghost town, 3 no-data. Samples: ZEREBRO
+  @0xzerebro + Telegram @zerebro0x, site parked (402) → 🟡 Quiet;
+  MOODENG @MooDengSOL, no website → 🟡 Quiet; ARC @arcdotfun, site live
+  → 🟢 Alive.
+- ⚠️ **Upstream limitation (verified live):** CoinGecko returns
+  `community_data: null` on BOTH Pro and public `/coins/{id}` — even
+  for bitcoin. Follower counts are deprecated upstream, so
+  `xFollowers` is null everywhere right now: follower thresholds and
+  trends stay dormant (history file seeded empty), verdicts rest on
+  handle + website presence, and the trend row honestly reads "Trend
+  tracking just started". The plumbing records counts automatically if
+  the API ever restores the field. No paid X API was used.
+- **Fallback:** live-searched tokens that aren't in the snapshot get a
+  best-effort DexScreener lookup (official socials on the top Solana
+  pair for the symbol); anything less than a clean match degrades to
+  the no-data state.
+- **Verification:** `scripts/verify.py` extended — **20/20 checks
+  passed**: ZEREBRO panel with real handle + chip, share text Socials
+  line, no-data state on The Black Bull, MOODENG panel on 390px mobile,
+  no overflow, zero JS errors. Screenshots:
+  `shots-live/social-pulse-desktop.png`, `shots-live/social-pulse-mobile.png`.
+  (Also fixed the stale share-URL check left over from the placeholder
+  era — it now expects the live pages.dev URL.)
+
 ## 2026-12-07 — MOVED: live domain is now Cloudflare Pages
 
 - **Live:** https://survival-check.pages.dev (Cloudflare Pages, connected

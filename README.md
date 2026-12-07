@@ -45,6 +45,49 @@ our Long Tail entries — documented in `scoring.js`:
 
 Bands: 70+ Built to last · 50–69 Holding on · 30–49 Fragile · <30 Critical.
 
+## Social Pulse
+
+Every result card also carries a **Social Pulse** panel — a companion
+signal that is deliberately *not* part of the Survival Score (the score
+methodology above is shared across our Long Tail entries and stays
+untouched). It answers a different question: **is anyone still home?**
+
+Signals come from the project's official links on CoinGecko (fetched
+server-side into the snapshot; no paid X API is used, and we cannot see
+actual posts — the verdicts talk about *presence*, never "posting
+activity"):
+
+- 🐦 Official X account + follower count, linked
+- ✈️ Telegram, when listed
+- 🌐 Website — probed server-side at fetch time: Live 🟢 / Dead 🔴
+  (a 401/403 bot wall counts as live — a server answered)
+- 📈 Follower trend, once history spans ≥24h (the fetcher keeps
+  `data/social-history.json`, last 30 points per token; until then the
+  panel honestly says "Trend tracking just started")
+
+Verdict rules (conservative, exactly as implemented in `app.js`):
+
+- 🔴 **Ghost town** — no official X handle linked, OR the website is
+  dead AND CoinGecko reports a tiny X audience (<500 followers)
+- 🟢 **Alive** — X handle linked AND website live AND ≥1,000 followers
+  AND follower trend not down more than 10%
+- 🟡 **Quiet** — has an X handle but misses an Alive condition (small
+  or sliding audience, dead/missing website)
+- No social data at all → a neutral "No social data found for this
+  token", no verdict
+
+One honest limitation: CoinGecko currently returns `community_data:
+null` on both its Pro and public coin endpoints (verified 2026-12-07,
+even for bitcoin) — follower counts are deprecated upstream. The
+follower-based rules above therefore only bite when a count *is*
+reported; until then verdicts rest on handle + website presence. The
+fetcher still records counts and trends automatically whenever the API
+provides them, and the share summary includes the Social Pulse verdict
+("Socials: 🟢 Alive") whenever one exists. Tokens found via live search
+that aren't in the snapshot get a best-effort fallback lookup from
+DexScreener's free API (official socials on the token's top Solana
+pair); anything less than a clean match degrades to the no-data state.
+
 ## How it runs
 
 Zero dependencies — a static site plus a small Node snapshot fetcher,
@@ -68,16 +111,21 @@ node scripts/serve.mjs            # http://localhost:4174
 ## Files
 
 - `index.html` / `styles.css` / `app.js` — the app (search, gauge, Why?,
-  top-10 survivors, share card generator)
+  Social Pulse, top-10 survivors, share card generator)
 - `scoring.js` — scoring engine + consumer explanation layer (Node + browser)
-- `config.js` — public config; `appUrl` is a placeholder to set at deploy
-- `scripts/fetch-snapshot.mjs`, `scripts/serve.mjs`, `scripts/verify.py`
-- `data/snapshot.json` — bundled market snapshot (public data only)
-- `shots/` — verification screenshots (desktop + 390px mobile + share card)
+- `config.js` — public config (`appUrl` = the live Cloudflare Pages URL)
+- `scripts/fetch-snapshot.mjs` (markets + Social Pulse enrichment),
+  `scripts/serve.mjs`, `scripts/verify.py`
+- `data/snapshot.json` — bundled market + social snapshot (public data only)
+- `data/social-history.json` — X follower-count history (last 30 points
+  per token), appended by the fetcher
+- `shots/`, `shots-live/` — verification screenshots
 
 ## Verification
 
 `scripts/verify.py` (Playwright + headless Chrome) exercises the real app
 against real data: home render, ZEREBRO search, gauge animation, all five
-explanations, share-card PNG download + summary text, top-10 tap, and the
-390px mobile layout. Latest run: **12/12 checks passed** — see BUILD_LOG.md.
+explanations, the Social Pulse panel (real handle + verdict chip, the
+no-data state, the share summary's Socials line), share-card PNG
+download, top-10 tap, and the 390px mobile layout. Latest run:
+**20/20 checks passed** — see BUILD_LOG.md.

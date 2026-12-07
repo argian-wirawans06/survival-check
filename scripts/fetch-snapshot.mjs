@@ -11,6 +11,30 @@
  * - With a key: base https://pro-api.coingecko.com/api/v3, header
  *   `x-cg-pro-api-key`, ~1s spacing. Without: keyless public API, ~7s.
  * - The snapshot holds only public market data + fetch metadata.
+ *
+ * Social Pulse enrichment (added 2026-12-07):
+ * - After the markets snapshot, each token is enriched from the public
+ *   CoinGecko coin-detail endpoint (links + community_data): official X
+ *   handle + follower count, Telegram handle, homepage URL. The homepage
+ *   is probed server-side (6s timeout) for a live/dead flag. No paid X
+ *   API is used — these are presence signals only, never post activity.
+ * - Coverage: with a Pro key, every token in the snapshot index
+ *   (Pro allows ~500 req/min); keyless runs enrich only the top 60 by
+ *   market cap. A run of consecutive failures stops enrichment early —
+ *   any token that fails simply keeps null social fields.
+ * - Follower history lives in data/social-history.json
+ *   ({ coinId: [{ts, followers}, ...] }, last 30 points per token). Each
+ *   fetch appends a point; the fetcher also derives a trend summary
+ *   (vs the earliest point at least 24h older than the latest) and
+ *   embeds it in the snapshot as social.trend so the browser stays
+ *   snapshot-only.
+ * - NOTE (verified 2026-12-07): CoinGecko currently returns
+ *   community_data: null on BOTH the Pro and public /coins/{id}
+ *   endpoints (even for bitcoin) — the follower-count field is
+ *   deprecated upstream. The plumbing below stays in place and records
+ *   counts/trends automatically if the API ever provides them again;
+ *   until then xFollowers is null and the UI verdicts rest on handle +
+ *   website presence (see socialVerdictKey in app.js).
  */
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -62,5 +86,121 @@ for (const [name, path] of jobs) {
   console.log(name, r.status, snapshot.endpoints[name].count);
   await sleep(SPACING_MS);
 }
+
+/* ---------------- Social Pulse enrichment ---------------- */
+
+async function websiteAlive(url) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const r = await fetch(url, {
+      signal: ctl.signal, redirect: 'follow',
+      headers: { 'user-agent': 'Mozilla/5.0 (compatible; SurvivalCheck/1.0)' },
+    });
+    // A 401/403 is a bot wall (e.g. Cloudflare in front of pump.fun) —
+    // a server answered, so the site is up. Other 4xx/5xx (parked-domain
+    // 402s, 404s, dead hosts) and network failures count as dead.
+    return r.status < 400 || r.status === 401 || r.status === 403;
+  } catch { return false; } finally { clearTimeout(t); }
+}
+
+// Probe websites with a small concurrency pool (sequential 6s timeouts
+// on dead pump.fun sites made a full run take ~12 minutes). Sites that
+// fail get ONE retry pass — sandbox egress is flaky enough that a single
+// failure produced false "dead" results (e.g. pump.fun answering 403 on
+// retry after a network error); "dead" means failed twice.
+async function probeWebsites(socials) {
+  const queue = socials.filter(s => s.website);
+  let i = 0;
+  async function worker() {
+    while (i < queue.length) {
+      const s = queue[i++];
+      s.websiteAlive = await websiteAlive(s.website);
+    }
+  }
+  await Promise.all(Array.from({ length: 8 }, worker));
+  const dead = queue.filter(s => s.websiteAlive === false);
+  for (const s of dead) {
+    await sleep(500);
+    if (await websiteAlive(s.website)) s.websiteAlive = true;
+  }
+}
+
+// Unique tokens across all categories, biggest market cap first.
+const byId = new Map();
+for (const listName of Object.keys(snapshot.data)) {
+  for (const c of snapshot.data[listName] || []) {
+    if (c && c.id && !byId.has(c.id)) byId.set(c.id, c);
+  }
+}
+const ordered = [...byId.values()].sort((a, b) => (b.market_cap || 0) - (a.market_cap || 0));
+const targets = PRO ? ordered : ordered.slice(0, 60);
+console.log(`social enrichment: ${targets.length} of ${ordered.length} tokens (${PRO ? 'Pro' : 'keyless top-60'})`);
+
+const socialById = new Map();
+let failStreak = 0;
+for (const coin of targets) {
+  const social = { xHandle: null, xFollowers: null, telegramHandle: null, website: null, websiteAlive: null, trend: null };
+  const r = await get(`/coins/${encodeURIComponent(coin.id)}?tickers=false&market_data=false&community_data=true&developer_data=false&sparkline=false`, 1);
+  if (r.ok && r.data) {
+    failStreak = 0;
+    const links = r.data.links || {};
+    social.xHandle = String(links.twitter_screen_name || '').trim() || null;
+    social.telegramHandle = String(links.telegram_channel_identifier || '').trim() || null;
+    const hp = Array.isArray(links.homepage) ? links.homepage.find(u => u && String(u).trim()) : null;
+    social.website = hp ? String(hp).trim() : null;
+    const fol = r.data.community_data ? r.data.community_data.twitter_followers : null;
+    social.xFollowers = typeof fol === 'number' ? fol : null;
+  } else {
+    failStreak++;
+    if (failStreak >= 5) { console.log('social enrichment: stopping early after 5 consecutive failures'); socialById.set(coin.id, social); break; }
+  }
+  socialById.set(coin.id, social);
+  await sleep(PRO ? 250 : SPACING_MS);
+}
+await probeWebsites([...socialById.values()]);
+
+/* ---------------- Follower history + trend ---------------- */
+
+const histPath = join(root, 'data/social-history.json');
+let history = {};
+if (existsSync(histPath)) {
+  try { history = JSON.parse(readFileSync(histPath, 'utf8')); } catch { history = {}; }
+}
+const nowIso = new Date().toISOString();
+for (const [id, s] of socialById) {
+  if (typeof s.xFollowers === 'number') {
+    const arr = Array.isArray(history[id]) ? history[id] : [];
+    arr.push({ ts: nowIso, followers: s.xFollowers });
+    history[id] = arr.slice(-30);
+  }
+}
+for (const [id, s] of socialById) {
+  const arr = history[id];
+  if (arr && arr.length >= 2 && typeof s.xFollowers === 'number') {
+    const latest = arr[arr.length - 1];
+    const cutoff = new Date(latest.ts).getTime() - 24 * 3600 * 1000;
+    const old = arr.find(p => new Date(p.ts).getTime() <= cutoff && p.followers > 0);
+    if (old) {
+      s.trend = {
+        pct: +(((latest.followers - old.followers) / old.followers) * 100).toFixed(1),
+        hours: Math.round((new Date(latest.ts) - new Date(old.ts)) / 3600000),
+      };
+    }
+  }
+}
+writeFileSync(histPath, JSON.stringify(history, null, 2));
+
+// Attach social blocks to every coin record in the snapshot.
+let withX = 0, withAny = 0;
+for (const [, s] of socialById) { if (s.xHandle) withX++; if (s.xHandle || s.telegramHandle || s.website) withAny++; }
+for (const listName of Object.keys(snapshot.data)) {
+  for (const c of snapshot.data[listName] || []) {
+    if (c && socialById.has(c.id)) c.social = socialById.get(c.id);
+  }
+}
+snapshot.social = { enriched: socialById.size, withX, withAny, totalTokens: ordered.length, at: nowIso };
+console.log(`social enrichment done: ${socialById.size} enriched, ${withX} with X handle, ${withAny} with any social data`);
+
 writeFileSync(join(root, 'data/snapshot.json'), JSON.stringify(snapshot, null, 2));
-console.log('wrote data/snapshot.json at', snapshot.fetched_at, PRO ? '(Pro key read from Track A .env, pro-api base)' : '(keyless public API)');
+console.log('wrote data/snapshot.json + data/social-history.json at', snapshot.fetched_at, PRO ? '(Pro key read from Track A .env, pro-api base)' : '(keyless public API)');

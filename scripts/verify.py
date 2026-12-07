@@ -8,6 +8,7 @@ Screenshots land in shots/. Run with the demo-video venv python:
 Assumes the site is being served at http://localhost:4174.
 """
 import glob
+import json
 import os
 import sys
 
@@ -16,7 +17,23 @@ from playwright.sync_api import sync_playwright
 BASE = os.environ.get("VERIFY_BASE", "http://localhost:4174")
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SHOTS = os.path.join(ROOT, "shots")
+SHOTS_LIVE = os.path.join(ROOT, "shots-live")
 os.makedirs(SHOTS, exist_ok=True)
+os.makedirs(SHOTS_LIVE, exist_ok=True)
+
+# A snapshot token with genuinely no social data (for the no-data state).
+_snap = json.load(open(os.path.join(ROOT, "data", "snapshot.json")))
+def _no_social(c):
+    s = c.get("social") or {}
+    return not (s.get("xHandle") or s.get("telegramHandle") or s.get("website"))
+NO_DATA_NAME = None
+for _lst in ("pumpFun", "solanaEcosystem", "solanaMeme"):
+    for _c in _snap["data"].get(_lst) or []:
+        if _c and _no_social(_c):
+            NO_DATA_NAME = _c["name"]
+            break
+    if NO_DATA_NAME:
+        break
 
 chrome_candidates = glob.glob(os.path.expanduser(
     "~/workspace/long-tail-analytics/demo-video/work/chrome-linux64/chrome")) + \
@@ -57,6 +74,18 @@ with sync_playwright() as pw:
     check("desktop: gauge animated to final score", num.strip() not in ("", "0"), f"gauge={num}")
     signals = page.locator(".signal").count()
     check("desktop: 5 plain-language signals", signals == 5, f"{signals} signals")
+
+    # Social Pulse: real enriched data for ZEREBRO.
+    pulse = page.locator(".social")
+    check("desktop: Social Pulse panel present", pulse.count() == 1)
+    ptxt = pulse.inner_text()
+    check("desktop: Social Pulse shows real X handle", "@0xzerebro" in ptxt, ptxt.replace("\n", " · ")[:110])
+    chip = page.locator(".social-chip")
+    chip_txt = chip.inner_text() if chip.count() else ""
+    check("desktop: Social Pulse verdict chip", any(w in chip_txt for w in ("Alive", "Quiet", "Ghost town")), chip_txt.strip())
+    check("desktop: Social Pulse trend is honest (tracking just started)",
+          "Trend tracking just started" in ptxt or "% followers over" in ptxt, "")
+    page.screenshot(path=os.path.join(SHOTS_LIVE, "social-pulse-desktop.png"), full_page=True)
     page.screenshot(path=os.path.join(SHOTS, "result-zerebro-desktop.png"), full_page=True)
 
     # Share: expect a PNG download + a visible copyable summary.
@@ -70,9 +99,24 @@ with sync_playwright() as pw:
     box = page.locator("#share-text")
     check("share: summary box visible", box.is_visible())
     txt = box.input_value()
-    check("share: summary contains score + placeholder URL",
-          "/100" in txt and "YOUR-SURVIVAL-CHECK-URL" in txt, txt.splitlines()[1] if len(txt.splitlines()) > 1 else txt[:60])
+    check("share: summary contains score + live URL",
+          "/100" in txt and "survival-check.pages.dev" in txt, txt.splitlines()[1] if len(txt.splitlines()) > 1 else txt[:60])
+    check("share: summary contains Socials line", "Socials:" in txt,
+          next((l for l in txt.splitlines() if l.startswith("Socials:")), "missing"))
     page.screenshot(path=os.path.join(SHOTS, "result-share-desktop.png"), full_page=True)
+
+    # No-data state: a snapshot token with no social data at all.
+    if NO_DATA_NAME:
+        page.fill("#search", NO_DATA_NAME)
+        page.keyboard.press("Enter")
+        page.wait_for_selector(".result-card", timeout=15000)
+        page.wait_for_timeout(1200)
+        ntxt = page.locator(".social").inner_text()
+        check("desktop: no-data state renders cleanly",
+              "No social data found for this token" in ntxt and page.locator(".social-chip").count() == 0,
+              f"token={NO_DATA_NAME}")
+    else:
+        check("desktop: no-data state renders cleanly", False, "no no-social token found in snapshot")
 
     # Tap the 2nd top-survivor card -> result updates.
     first_name = page.locator(".result-card .name").inner_text()
@@ -97,6 +141,12 @@ with sync_playwright() as pw:
     mverdict = mob.locator(".verdict").inner_text()
     check("mobile: lowercase search 'moodeng' works", len(mverdict.strip()) > 0, mverdict.strip())
     mob.screenshot(path=os.path.join(SHOTS, "result-moodeng-mobile.png"), full_page=True)
+    mpulse = mob.locator(".social")
+    check("mobile: Social Pulse present with handle",
+          mpulse.count() == 1 and "@" in mpulse.inner_text(), mpulse.inner_text().replace("\n", " · ")[:90] if mpulse.count() else "missing")
+    overflow2 = mob.evaluate("document.documentElement.scrollWidth <= 390")
+    check("mobile: no overflow with Social Pulse rendered", overflow2)
+    mob.screenshot(path=os.path.join(SHOTS_LIVE, "social-pulse-mobile.png"), full_page=True)
     mob.close()
 
     browser.close()

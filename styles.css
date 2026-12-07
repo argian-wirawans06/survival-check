@@ -106,6 +106,17 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 .meter > div { height: 100%; border-radius: 999px; transition: width .8s ease; }
 .meter > div.good { background: #22c55e; } .meter > div.ok { background: #f59e0b; } .meter > div.bad { background: #ef4444; }
 .signal .gloss { margin: 0; color: var(--muted); font-size: .93rem; }
+.social { margin-top: 14px; padding-top: 13px; border-top: 2px dashed #f0e7da; }
+.social h3 { margin: 0; font-size: 1.05rem; font-weight: 900; }
+.social-head { display: flex; align-items: center; gap: 8px; }
+.social-chip { margin-left: auto; font-weight: 900; font-size: .82rem; padding: 3px 10px; border-radius: 999px; color: #fff; flex: none; }
+.social-blurb { color: var(--muted); font-size: .93rem; margin: 7px 0 5px; }
+.social-none { color: var(--muted); font-size: .93rem; margin: 7px 0 2px; }
+.social-row { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; font-size: .95rem; flex-wrap: wrap; }
+.social-row .icon { font-size: 1.05rem; }
+.social-row .k { font-weight: 800; min-width: 74px; }
+.social-row a { color: #2563eb; font-weight: 700; text-decoration: none; word-break: break-all; }
+.social-meta { color: var(--muted); }
 .share { margin-top: 18px; text-align: center; }
 .share button {
   border: 0; cursor: pointer; width: 100%;
