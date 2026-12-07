@@ -118,15 +118,17 @@ https://survival-check.pages.dev
 
 ## 📸 Screenshot note — what to attach
 
-Don't screenshot the homepage. Use the app's own share card:
+Don't screenshot the homepage. Use the app's own sharing:
 
 1. Open the app, search the token (e.g. **ZEREBRO**).
-2. Tap **"Share my check"** — it generates a clean 1200×630 PNG verdict
-   card (score gauge, verdict, token name) and also gives you a
-   ready-to-paste text summary.
-3. Attach that PNG to the X post / Telegram message. The card already
-   carries the app URL, so every repost advertises the app — that's the
-   growth loop.
+2. Tap **"Share on X"** — it opens X with the verdict post already
+   written (score, verdict, Socials line, and the app link), ready to
+   send.
+3. For more reach, tap **"Save card image"** first — it downloads a
+   clean 1200×630 PNG verdict card (score gauge, verdict, token name).
+   Attach that PNG to the X post (or a Telegram message) before
+   sending. Every share carries the app link, so reposts advertise the
+   app — that's the growth loop.
 4. For the launch post, the Zerebro card works best (it's today's #1).
    For a personal touch, a second screenshot of a well-known token with
    a "Fragile ⚠️" or "Critical 🚨" verdict gets replies — people love

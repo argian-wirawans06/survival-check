@@ -118,18 +118,21 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 .social-row a { color: #2563eb; font-weight: 700; text-decoration: none; word-break: break-all; }
 .social-meta { color: var(--muted); }
 .share { margin-top: 18px; text-align: center; }
-.share button {
-  border: 0; cursor: pointer; width: 100%;
-  background: linear-gradient(135deg, var(--violet), #b15cff);
-  color: #fff; font-weight: 900; font-size: 1.05rem;
-  padding: 15px 18px; border-radius: 999px; box-shadow: 0 6px 18px rgba(124, 92, 255, .35);
+.share-x {
+  display: block; width: 100%; box-sizing: border-box;
+  background: #000; color: #fff; font-weight: 900; font-size: 1.05rem;
+  padding: 15px 18px; border-radius: 999px; text-decoration: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .28);
 }
-.share button:active { transform: scale(.98); }
+.share-x:active { transform: scale(.98); }
+.save-card {
+  margin-top: 10px; width: 100%; cursor: pointer;
+  background: #fff; color: var(--ink); border: 2px solid #eee4d3;
+  font: inherit; font-weight: 800; font-size: .95rem;
+  padding: 11px 18px; border-radius: 999px;
+}
+.save-card:active { transform: scale(.98); }
 .share .hint { color: var(--muted); font-size: .82rem; margin: 9px 0 0; }
-.share-text {
-  width: 100%; margin-top: 10px; border: 2px solid #eee4d3; border-radius: 14px;
-  padding: 10px 12px; font: inherit; font-size: .88rem; color: var(--ink); background: #fffdf8; resize: vertical;
-}
 .toast {
   position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px);
   background: var(--ink); color: #fff; font-weight: 700; font-size: .92rem;

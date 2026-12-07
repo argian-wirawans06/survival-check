@@ -9,9 +9,10 @@ token a friendly **Survival Score (0–100)** and explains it in plain words —
 no jargon, no charts degree required. Type a token name, get a big animated
 score gauge, a verdict anyone can understand ("Built to last 💪",
 "Holding on 🤔", "Fragile ⚠️", "Critical 🚨"), and a "Why?" section that
-explains the five signals in everyday language. Every check can be turned
-into a shareable picture card + ready-to-paste summary — the consumer
-growth loop: people share their token's verdict, friends check theirs.
+explains the five signals in everyday language. Every check can be shared
+straight to X in one tap (the verdict post is pre-written), with a
+saveable picture card to attach — the consumer growth loop: people share
+their token's verdict, friends check theirs.
 
 Built for the **Superteam Long Tail CoinGecko API Hackathon — Track C:
 Consumer Apps**. All market data comes from the **CoinGecko API**.
@@ -26,7 +27,7 @@ Consumer Apps**. All market data comes from the **CoinGecko API**.
 | Surface | Dark desktop dashboard, data tables | Telegram bot with buttons + alerts | **Bright mobile-first web app** |
 | Question | "What does the whole market look like?" | "Alert me when things change" | **"Is THIS token going to die?"** |
 | Language | Technical (turnover, ATH distance) | Technical, condensed | **Plain words only, every term glossed** |
-| Growth loop | — | Subscriptions | **Shareable verdict cards for X/Telegram** |
+| Growth loop | — | Subscriptions | **One-tap verdict posts to X + shareable cards** |
 
 The three projects share one scoring *engine* (the same transparent
 methodology) but are three different products for three different people.
@@ -82,7 +83,7 @@ even for bitcoin) — follower counts are deprecated upstream. The
 follower-based rules above therefore only bite when a count *is*
 reported; until then verdicts rest on handle + website presence. The
 fetcher still records counts and trends automatically whenever the API
-provides them, and the share summary includes the Social Pulse verdict
+provides them, and the X share text includes the Social Pulse verdict
 ("Socials: 🟢 Alive") whenever one exists. Tokens found via live search
 that aren't in the snapshot get a best-effort fallback lookup from
 DexScreener's free API (official socials on the token's top Solana
@@ -126,6 +127,7 @@ node scripts/serve.mjs            # http://localhost:4174
 `scripts/verify.py` (Playwright + headless Chrome) exercises the real app
 against real data: home render, ZEREBRO search, gauge animation, all five
 explanations, the Social Pulse panel (real handle + verdict chip, the
-no-data state, the share summary's Socials line), share-card PNG
-download, top-10 tap, and the 390px mobile layout. Latest run:
-**20/20 checks passed** — see BUILD_LOG.md.
+no-data state), the Share on X intent link (encoded token, verdict,
+score, app URL, and Socials line), the share-card PNG download, top-10
+tap, and the 390px mobile layout. Latest run:
+**23/23 checks passed** — see BUILD_LOG.md.

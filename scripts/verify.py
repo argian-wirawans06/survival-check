@@ -88,21 +88,26 @@ with sync_playwright() as pw:
     page.screenshot(path=os.path.join(SHOTS_LIVE, "social-pulse-desktop.png"), full_page=True)
     page.screenshot(path=os.path.join(SHOTS, "result-zerebro-desktop.png"), full_page=True)
 
-    # Share: expect a PNG download + a visible copyable summary.
+    # Share: the primary action is a direct "Share on X" intent link
+    # carrying the encoded verdict post; the PNG card is a secondary
+    # download via the save button (X intents can't attach images).
+    href = page.locator("#share-x").get_attribute("href") or ""
+    check("share: primary action is an X intent link",
+          href.startswith("https://x.com/intent/post?text="), href[:64])
+    check("share: href carries encoded token + verdict",
+          "Zerebro" in href and "ZEREBRO" in href and "Built%20to%20last" in href, "")
+    check("share: href carries encoded score + app URL",
+          "%2F100" in href and "https%3A%2F%2Fsurvival-check.pages.dev" in href, "")
+    check("share: href carries encoded Socials line", "Socials%3A" in href,
+          next((p for p in href.split("%0A") if p.startswith("Socials")), "missing"))
+    check("share: old copy-text box is gone", page.locator("#share-text").count() == 0)
     with page.expect_download(timeout=15000) as dl:
-        page.click("#share-btn")
+        page.click("#save-card")
     download = dl.value
     png_path = os.path.join(SHOTS, "share-card-zerebro.png")
     download.save_as(png_path)
     size = os.path.getsize(png_path)
-    check("share: PNG card downloaded", size > 10000, f"{download.suggested_filename} {size} bytes")
-    box = page.locator("#share-text")
-    check("share: summary box visible", box.is_visible())
-    txt = box.input_value()
-    check("share: summary contains score + live URL",
-          "/100" in txt and "survival-check.pages.dev" in txt, txt.splitlines()[1] if len(txt.splitlines()) > 1 else txt[:60])
-    check("share: summary contains Socials line", "Socials:" in txt,
-          next((l for l in txt.splitlines() if l.startswith("Socials:")), "missing"))
+    check("share: PNG card downloaded via save button", size > 10000, f"{download.suggested_filename} {size} bytes")
     page.screenshot(path=os.path.join(SHOTS, "result-share-desktop.png"), full_page=True)
 
     # No-data state: a snapshot token with no social data at all.
@@ -146,6 +151,9 @@ with sync_playwright() as pw:
           mpulse.count() == 1 and "@" in mpulse.inner_text(), mpulse.inner_text().replace("\n", " · ")[:90] if mpulse.count() else "missing")
     overflow2 = mob.evaluate("document.documentElement.scrollWidth <= 390")
     check("mobile: no overflow with Social Pulse rendered", overflow2)
+    mhref = mob.locator("#share-x").get_attribute("href") or ""
+    check("mobile: Share on X intent link present",
+          mhref.startswith("https://x.com/intent/post?text="), mhref[:64])
     mob.screenshot(path=os.path.join(SHOTS_LIVE, "social-pulse-mobile.png"), full_page=True)
     mob.close()
 

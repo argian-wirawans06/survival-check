@@ -1,5 +1,26 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-07 — CHANGE: Share goes straight to X (Ren's instruction)
+
+- **What:** "share my check diarahkan ke X aja" — the primary share
+  action is now a **Share on X** link to
+  `https://x.com/intent/post?text=…` with the verdict post pre-written
+  (token, Survival Score, verdict, Socials line, app URL — the same
+  share text as before, unchanged). The Web Share API path and the
+  copy-paste summary textarea are removed.
+- The PNG verdict card is unchanged but is now a clearly secondary
+  **Save card image** button (X intents can't attach images), with the
+  hint "Tip: attach the saved card image to your post for more reach."
+- The X href is set at render time and refreshed if the DexScreener
+  social fallback lands late, so the Socials line stays accurate.
+  PROMO_KIT.md's attach-a-screenshot note and README updated to the
+  new flow.
+- **Verification:** `scripts/verify.py` updated — **23/23 checks
+  passed**: the X intent href carries the encoded token / verdict /
+  score / app URL / Socials line, the old summary box is gone, the
+  save button still downloads the PNG (survival-check-zerebro-78.png),
+  mobile 390px shows the X link with no overflow, zero JS errors.
+
 ## 2026-12-07 — FEATURE: Social Pulse panel (approved by Ren tonight)
 
 - **What:** a "Social Pulse" companion panel inside every result card —

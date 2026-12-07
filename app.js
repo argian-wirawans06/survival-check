@@ -176,6 +176,10 @@ async function dexSocialFallback(coin) {
     if (state.current === coin) {
       const box = document.getElementById('social-pulse');
       if (box) box.innerHTML = socialPulseHTML(coin);
+      // The X share href is baked at render time — refresh it so the
+      // Socials line from this late-arriving data makes the post too.
+      const link = document.getElementById('share-x');
+      if (link) link.href = xIntentUrl(coin);
     }
   } catch (e) { /* best-effort only */ }
 }
@@ -216,9 +220,9 @@ function showResult(coin, opts = {}) {
     <div class="why"><h3>Why this score?</h3>${rows}</div>
     <div id="social-pulse">${socialPulseHTML(coin)}</div>
     <div class="share">
-      <button id="share-btn" type="button">📣 Share my check</button>
-      <p class="hint">Makes a picture card + a ready-to-paste summary for X, Telegram, anywhere.</p>
-      <textarea id="share-text" class="share-text" rows="4" hidden readonly></textarea>
+      <a id="share-x" class="share-x" href="#" target="_blank" rel="noopener">𝕏 Share on X</a>
+      <button id="save-card" class="save-card" type="button">🖼️ Save card image</button>
+      <p class="hint">Tip: attach the saved card image to your post for more reach.</p>
     </div>
   </div>`;
   $('#result').hidden = false;
@@ -232,7 +236,8 @@ function showResult(coin, opts = {}) {
     arc.style.strokeDashoffset = CIRC * (1 - (s.total / 100) * ease);
     if (k < 1) requestAnimationFrame(tick);
   })(t0);
-  $('#share-btn').addEventListener('click', shareCurrent);
+  $('#share-x').href = xIntentUrl(coin);
+  $('#save-card').addEventListener('click', saveCardImage);
   if (coin.social === undefined && opts.live) dexSocialFallback(coin);
   if (opts.scroll) $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -313,13 +318,15 @@ function loadImage(src) {
   });
 }
 
-async function shareCurrent() {
+/* Sharing goes straight to X (Ren's call, 2026-12-07): the primary action
+ * is an X intent link with the verdict post pre-written. X intents can't
+ * attach images, so the PNG card is a separate, secondary download. */
+function xIntentUrl(coin) {
+  return 'https://x.com/intent/post?text=' + encodeURIComponent(shareText(coin));
+}
+
+async function saveCardImage() {
   const coin = state.current; if (!coin) return;
-  const text = shareText(coin);
-  const box = $('#share-text');
-  box.value = text; box.hidden = false;
-  let copied = false;
-  try { await navigator.clipboard.writeText(text); copied = true; } catch (e) { box.select(); }
   try {
     const cv = await drawShareCard(coin);
     const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
@@ -328,9 +335,8 @@ async function shareCurrent() {
     a.download = `survival-check-${coin.symbol.toLowerCase()}-${coin._score.total}.png`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  } catch (e) { /* canvas is best-effort; the text summary still works */ }
-  if (navigator.share) { try { await navigator.share({ title: 'Survival Check', text }); } catch (e) { /* user cancelled */ } }
-  toast(copied ? '✅ Card downloaded + summary copied — paste it anywhere!' : '✅ Card downloaded — copy the summary from the box!');
+    toast('✅ Card image saved — attach it to your post!');
+  } catch (e) { toast('😕 Could not make the card image — try again.'); }
 }
 let toastTimer = null;
 function toast(msg) {
