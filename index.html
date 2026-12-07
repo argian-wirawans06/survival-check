@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Survival Check — Is this Solana token built to last?</title>
+<meta name="description" content="Type any Solana token and get a friendly 0–100 Survival Score: is it built to last, or about to die? Data by CoinGecko.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛟</text></svg>">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="hero">
+  <div class="brand"><span class="brand-mark">🛟</span> Survival&nbsp;Check</div>
+  <h1>Is this Solana token<br>built to last — or about to die?</h1>
+  <p class="tagline">One friendly score, explained in plain words. No charts-degree required.</p>
+
+  <div class="search-wrap">
+    <div class="search-box">
+      <span class="search-icon">🔎</span>
+      <input id="search" type="text" inputmode="search" autocomplete="off" spellcheck="false"
+             placeholder="Try a token name or symbol — e.g. ZEREBRO" aria-label="Token name or symbol">
+      <button id="go" type="button">Check it</button>
+    </div>
+    <div id="suggest" class="suggest" hidden></div>
+    <p id="status" class="status">Loading the latest checks…</p>
+  </div>
+</header>
+
+<main>
+  <section id="result" class="result" hidden></section>
+
+  <section class="top">
+    <h2>🏆 Today's strongest survivors</h2>
+    <p class="sub">The highest-scoring Solana launchpad tokens right now. Tap one to see its check.</p>
+    <div id="top-list" class="top-list"></div>
+  </section>
+
+  <section class="how">
+    <h2>How the check works</h2>
+    <p>Every token gets a Survival Score from <b>0 to 100</b>, built from five things anyone can understand:
+      real trading activity 💧, size 🏦, time alive 📅, steady price moves 📈, and distance from its peak 🛡️.
+      High score = the habits of a token that sticks around. Low score = the warning signs of one that's fading.</p>
+  </section>
+</main>
+
+<footer>
+  <p>📡 Data: <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a> · Scores update from live market data.</p>
+  <p class="fineprint">⚖️ Scores are data signals, not financial advice. A high score is not a promise — always do your own research.</p>
+  <p class="fineprint">Survival Check — built for the Superteam Long Tail hackathon (Track C: Consumer Apps), powered by the CoinGecko API.</p>
+</footer>
+
+<script src="./config.js"></script>
+<script src="./scoring.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
