@@ -1,6 +1,6 @@
 # 📣 Promotion Kit — Survival Check
 
-Live app: **https://argian-wirawans06.github.io/survival-check/**
+Live app: **https://survival-check.pages.dev**
 Repo: https://github.com/argian-wirawans06/survival-check
 
 Ready-to-post copy. **Nothing here has been posted** — Ren posts from his
@@ -25,7 +25,7 @@ I built Survival Check — type any Solana token and get its Survival Score (0�
 No jargon. Just "is this token built to last, or about to die?"
 
 Try it 👇
-https://argian-wirawans06.github.io/survival-check/
+https://survival-check.pages.dev
 
 Data by @coingecko · Built for the @SuperteamEarn Long Tail hackathon
 ```
@@ -40,7 +40,7 @@ Gw bikin Survival Check — ketik token Solana apa aja, langsung keluar Survival
 Tanpa jargon. Intinya satu: "token ini dibangun buat bertahan, atau mau mati?"
 
 Cobain 👇
-https://argian-wirawans06.github.io/survival-check/
+https://survival-check.pages.dev
 
 Data dari @coingecko · Dibuat buat hackathon Long Tail @SuperteamEarn
 ```
@@ -59,7 +59,7 @@ Survival Check gives any Solana token a Survival Score from 0–100 and explains
 🏆 Today's strongest survivor: Zerebro (ZEREBRO) — 78/100, "Built to last 💪"
 
 Check your token (and share your verdict card with the group):
-👉 https://argian-wirawans06.github.io/survival-check/
+👉 https://survival-check.pages.dev
 
 Scores are data signals, not financial advice. Data by CoinGecko.
 ```
@@ -76,7 +76,7 @@ Survival Check kasih skor 0–100 buat token Solana apa aja dan jelasin ALASANNY
 🏆 Survivor terkuat hari ini: Zerebro (ZEREBRO) — 78/100, "Built to last 💪"
 
 Cek token kamu (terus share kartu vonisnya ke grup):
-👉 https://argian-wirawans06.github.io/survival-check/
+👉 https://survival-check.pages.dev
 
 Skor ini sinyal dari data, bukan nasihat keuangan. Data dari CoinGecko.
 ```
@@ -97,7 +97,7 @@ Verdict: Built to last 💪
 Real trading activity, months of track record, and it hasn't collapsed from its peak. Most new tokens can't say any of that.
 
 Who should I check next? Drop a ticker 👇
-https://argian-wirawans06.github.io/survival-check/
+https://survival-check.pages.dev
 ```
 
 ### Bahasa Indonesia
@@ -111,7 +111,7 @@ Vonis: Built to last 💪
 Aktivitas trading beneran, rekam jejak berbulan-bulan, dan harganya gak ambruk dari puncak. Kebanyakan token baru gak bisa bilang gitu.
 
 Berikutnya cek token apa? Drop ticker-nya 👇
-https://argian-wirawans06.github.io/survival-check/
+https://survival-check.pages.dev
 ```
 
 ---

@@ -1,5 +1,23 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-07 — MOVED: live domain is now Cloudflare Pages
+
+- **Live:** https://survival-check.pages.dev (Cloudflare Pages, connected
+  to the GitHub repo, auto-deploys on push to `main`). Chosen so the
+  public URL carries no personal name (the old GitHub Pages URL did).
+- `config.js` `appUrl` updated to `https://survival-check.pages.dev`
+  (no trailing path); README + PROMO_KIT references updated to match.
+  The old github.io URL remains in the historical entries below only.
+- Share flow re-verified locally against the new config: ZEREBRO →
+  "💪 Built to last", gauge **78**, and the share text now carries
+  `https://survival-check.pages.dev`. The share-card PNG itself draws no
+  URL (footer is brand text only), so its rendering is unchanged; the
+  card was still regenerated through the live share flow and saved to
+  `shots-live/share-card-zerebro.png` (232,976 bytes).
+- Live verification after the auto-deploy: `https://survival-check.pages.dev/config.js`
+  serves the new `appUrl`, and the live index serves the Survival Check
+  page (title + survivors section).
+
 ## 2026-12-07 — DEPLOYED: public repo + GitHub Pages + promotion kit
 
 - **Repo:** https://github.com/argian-wirawans06/survival-check (public,

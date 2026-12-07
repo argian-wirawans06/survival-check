@@ -2,7 +2,7 @@
 
 **Is this Solana token built to last — or about to die?**
 
-🔗 **Live demo: https://argian-wirawans06.github.io/survival-check/**
+🔗 **Live demo: https://survival-check.pages.dev**
 
 Survival Check is a mobile-first consumer web app that gives any Solana
 token a friendly **Survival Score (0–100)** and explains it in plain words —
