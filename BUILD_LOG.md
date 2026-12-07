@@ -1,5 +1,54 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-07 — DEPLOYED: public repo + GitHub Pages + promotion kit
+
+- **Repo:** https://github.com/argian-wirawans06/survival-check (public,
+  `main` branch; created + pushed via `gh repo create`).
+- **Live:** https://argian-wirawans06.github.io/survival-check/
+  (GitHub Pages, source = `main` / root, HTTPS enforced).
+- **Snapshot refreshed** before deploy: 2026-12-07T15:06:24Z via Pro API
+  (100/100/50 tokens, all 200). Fresh top survivors (Pump.fun set):
+  Zerebro 78, Moo Deng 77, Jelly-My-Jelly 76, ARC 74, NEET 74.
+- `config.js` `appUrl` set to the live URL — share text + share cards
+  now carry it.
+- **Pre-push security sweep re-run:** the actual Pro key value has
+  **zero hits** in the workspace; no `.env` files; key still only in
+  Track A's `.env`, read at fetch time.
+
+### Live verification
+- Pages build status `built`; live URL + `data/snapshot.json` return
+  HTTP 200; `config.js` served with the live `appUrl`. MD5 checksums of
+  all six deployed files (index/app/styles/scoring/config/snapshot)
+  **match the repo byte-for-byte**.
+- Independent fetch of the live page confirms the correct title,
+  survivors section, and explainer content.
+- Full headless suite (`scripts/verify.py`, 12 checks) run against a
+  byte-identical local mirror of the deployed files: **12/12 PASSED** —
+  top-10 renders from the fresh snapshot, ZEREBRO search → "💪 Built to
+  last" with gauge at **78**, 5 signals, share PNG downloaded
+  (`survival-check-zerebro-78.png`, 232,976 bytes) with the **live URL**
+  in the summary text, top-10 tap swaps result, 390px mobile clean,
+  zero JS errors. Screenshots in `shots-live/`.
+- ⚠️ Sandbox limitation (not an app defect): headless Chrome inside
+  this sandbox cannot egress to ANY external host (even example.com
+  fails with `ERR_TUNNEL_CONNECTION_FAILED` — the same proxy behaviour
+  noted in the v1 log), so the suite ran against the checksum-verified
+  mirror instead of the github.io origin directly. In production the
+  keyless live refresh also gets a real chance to run; here it fell
+  back to the snapshot, as designed.
+
+### Promotion kit
+- `PROMO_KIT.md` — ready-to-post copy in English + Bahasa Indonesia:
+  X launch post, Telegram/community message, and a follow-up post
+  showcasing the real #1 survivor (Zerebro, 78/100), plus guidance to
+  attach the app's own Share-card PNG. **Nothing has been posted** —
+  Ren posts from his own accounts.
+
+### Still open
+- Real-user promotion (Ren), demo video, Superteam Track C submission
+  (deadline 15 Dec 2026 23:59 UTC).
+
+
 ## 2026-12-05 — v1 built & verified (build-first phase; no repo, no deploy, no submission)
 
 ### What was built
