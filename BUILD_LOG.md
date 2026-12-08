@@ -1,5 +1,35 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-08 — FIX: Share to X now carries the card image (Ren's report)
+
+- **Problem:** Ren tested Share on X — the composer opened with the
+  text but NO image. Platform fact: X web intent URLs cannot attach
+  media, so the old intent-only flow could never include the card.
+- **Primary path (mobile — the main audience):** the Share click now
+  builds the card PNG as a `File` and calls
+  `navigator.share({ files, text })` when `navigator.canShare({ files })`
+  is true (probed once with a throwaway 1-byte file), so the OS share
+  sheet hands image + verdict text to the X app together.
+- **Fallback (most desktop browsers):** the click opens the X intent
+  in a new tab AND auto-downloads the PNG AND unhides an inline hint
+  under the share buttons — "🖼️ Card image saved — in the X tab that
+  just opened, tap the 🖼 icon to attach it." Nobody is left without
+  the image. The intent `window.open` runs synchronously out of the
+  click (before any await) so popup blockers don't eat it; a
+  share-sheet AbortError is treated as "user cancelled", not a
+  fallback trigger. The anchor keeps its intent href for no-JS use.
+- **Untouched:** share text, `drawShareCard`, the Save-image button,
+  and the inline preview (save/preview/share now share the
+  `cardBlob` / `downloadBlob` / `cardFilename` helpers).
+- **Verification:** `scripts/verify.py` gained 7 `shareflow:` checks,
+  run on stubbed pages (headless desktop Chrome has no real share
+  sheet): Web Share branch receives exactly one PNG `File`
+  (`survival-check-zerebro-78.png`, image/png) + the verdict text and
+  does NOT open the intent; fallback branch opens the intent,
+  auto-downloads the same PNG, shows the hint, and never calls
+  `navigator.share`. **58/58 default, 66/66 dark, 66/66 light**,
+  zero JS errors, 390px mobile overflow checks all pass.
+
 ## 2026-12-08 — FEATURES: Market lists (Top 100 / Gainers / Losers) + CA row + share-card preview (Ren's instructions)
 
 - **Market lists:** a tabbed "📊 Explore the market" section under the

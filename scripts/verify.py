@@ -184,9 +184,11 @@ with sync_playwright() as pw:
     if THEME:
         page.screenshot(path=os.path.join(SHOTS, f"theme-{THEME}-result-desktop.png"), full_page=True)
 
-    # Share: the primary action is a direct "Share on X" intent link
-    # carrying the encoded verdict post; the PNG card is a secondary
-    # download via the save button (X intents can't attach images).
+    # Share: the anchor href is a direct "Share on X" intent link carrying
+    # the encoded verdict post (kept for no-JS use), but the click handler
+    # runs the smart flow: Web Share API with the PNG attached where file
+    # sharing exists, intent + auto-download + attach hint where it
+    # doesn't. The branches are exercised on stubbed pages further below.
     href = page.locator("#share-x").get_attribute("href") or ""
     check("share: primary action is an X intent link",
           href.startswith("https://x.com/intent/post?text="), href[:64])
@@ -216,6 +218,83 @@ with sync_playwright() as pw:
     size = os.path.getsize(png_path)
     check("share: PNG card downloaded via save button", size > 10000, f"{download.suggested_filename} {size} bytes")
     page.screenshot(path=os.path.join(SHOTS, "result-share-desktop.png"), full_page=True)
+
+    # Share-flow branches, on throwaway pages with the share APIs stubbed
+    # before load (headless desktop Chrome has no real share sheet):
+    #  A) canShare({files}) true  -> navigator.share receives PNG + text,
+    #     and the intent fallback must NOT fire.
+    #  B) canShare false          -> X intent opened, PNG auto-downloaded,
+    #     attach hint shown, navigator.share untouched.
+    SHARE_STUB = """
+      window.__shareCalls = [];
+      window.__openedUrls = [];
+      try { window.open = function (url) { window.__openedUrls.push(String(url)); return null; }; } catch (e) {}
+    """
+    def open_result_page(p):
+        preset_theme(p)
+        p.goto(BASE, wait_until="networkidle")
+        p.wait_for_selector(".top-card", timeout=20000)
+        p.fill("#search", "ZEREBRO")
+        p.wait_for_selector("#suggest button", timeout=10000)
+        p.locator("#suggest button").first.click()
+        p.wait_for_selector(".result-card", timeout=10000)
+
+    spage = browser.new_page(viewport={"width": 1280, "height": 800})
+    spage.add_init_script(SHARE_STUB + """
+      try {
+        Object.defineProperty(navigator, 'share', { configurable: true,
+          value: async function (data) {
+            window.__shareCalls.push({
+              fileCount: data.files ? data.files.length : 0,
+              fileType: data.files && data.files[0] ? data.files[0].type : '',
+              fileName: data.files && data.files[0] ? data.files[0].name : '',
+              text: data.text || ''
+            });
+          } });
+        Object.defineProperty(navigator, 'canShare', { configurable: true,
+          value: function (data) { return !!(data && data.files && data.files.length); } });
+      } catch (e) {}
+    """)
+    open_result_page(spage)
+    spage.click("#share-x")
+    spage.wait_for_function("window.__shareCalls.length === 1", timeout=20000)
+    call = spage.evaluate("window.__shareCalls[0]")
+    check("shareflow: Web Share branch sends exactly one PNG file",
+          call["fileCount"] == 1 and call["fileType"] == "image/png"
+          and call["fileName"].startswith("survival-check-zerebro-") and call["fileName"].endswith(".png"),
+          f"{call['fileName']} {call['fileType']}")
+    check("shareflow: Web Share branch carries the verdict text",
+          "I checked $ZEREBRO" in call["text"] and "/100" in call["text"],
+          call["text"].split("\n")[0][:70])
+    check("shareflow: Web Share branch does NOT open the intent fallback",
+          spage.evaluate("window.__openedUrls.length") == 0
+          and spage.locator("#share-fallback-hint").is_hidden())
+    spage.close()
+
+    fpage = browser.new_page(viewport={"width": 1280, "height": 800})
+    fpage.add_init_script(SHARE_STUB + """
+      try {
+        Object.defineProperty(navigator, 'canShare', { configurable: true,
+          value: function () { return false; } });
+      } catch (e) {}
+    """)
+    open_result_page(fpage)
+    with fpage.expect_download(timeout=20000) as fdl:
+        fpage.click("#share-x")
+    fname = fdl.value.suggested_filename
+    check("shareflow: fallback auto-downloads the card PNG",
+          fname.startswith("survival-check-zerebro-") and fname.endswith(".png"), fname)
+    opened = fpage.evaluate("window.__openedUrls")
+    check("shareflow: fallback opens the X intent",
+          len(opened) == 1 and opened[0].startswith("https://x.com/intent/post?text="),
+          opened[0][:64] if opened else "none")
+    fpage.wait_for_selector("#share-fallback-hint:visible", timeout=5000)
+    fhint = fpage.locator("#share-fallback-hint").inner_text()
+    check("shareflow: fallback shows the attach hint",
+          "tap the 🖼 icon" in fhint and "attach it" in fhint, fhint.strip()[:80])
+    check("shareflow: fallback does NOT call navigator.share",
+          fpage.evaluate("window.__shareCalls.length") == 0)
+    fpage.close()
 
     # Share-card preview: the same card, rendered inline under the share
     # area for the currently checked token (ZEREBRO at this point).

@@ -48,7 +48,12 @@ is never guessed. The app **never connects a wallet and never handles
 a trade**; Jupiter is an outbound link only. The share card is also
 rendered as an **inline preview** under the share buttons — what you
 see is exactly what the save button downloads — and tapping the
-preview saves the image too.
+preview saves the image too. **Share on X carries the image too:**
+on mobile browsers the card PNG goes through the Web Share API
+(`navigator.share` with files) straight into the X app; on desktop,
+where X intent URLs can't attach media, the click opens the
+composer, auto-downloads the PNG, and shows a hint to attach it
+with the composer's 🖼 icon.
 
 ## How it differs from our other Long Tail entries
 

@@ -215,6 +215,7 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 }
 .save-card:active { transform: scale(.98); }
 .share .hint { color: var(--muted); font-size: .82rem; margin: 9px 0 0; }
+.share-fallback-hint { font-weight: 700; color: var(--ink); }
 /* Share-card preview: the card art itself keeps its fixed branded light
  * style (it's the shareable asset); the frame around it follows theme. */
 .card-preview { margin-top: 16px; }

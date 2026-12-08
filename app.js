@@ -323,6 +323,7 @@ function showResult(coin, opts = {}) {
       <a id="share-x" class="share-x" href="#" target="_blank" rel="noopener">𝕏 Share on X</a>
       <button id="save-card" class="save-card" type="button">🖼️ Save card image</button>
       <p class="hint">Tip: attach the saved card image to your post for more reach.</p>
+      <p class="hint share-fallback-hint" id="share-fallback-hint" hidden>🖼️ Card image saved — in the X tab that just opened, tap the 🖼 icon to attach it.</p>
     </div>
     <div class="card-preview" id="card-preview" hidden>
       <div id="card-slot"></div>
@@ -341,6 +342,7 @@ function showResult(coin, opts = {}) {
     if (k < 1) requestAnimationFrame(tick);
   })(t0);
   $('#share-x').href = xIntentUrl(coin);
+  $('#share-x').addEventListener('click', shareToX);
   $('#save-card').addEventListener('click', saveCardImage);
   wireCaRow();
   renderCardPreview(coin);
@@ -426,11 +428,78 @@ function loadImage(src) {
   });
 }
 
-/* Sharing goes straight to X (Ren's call, 2026-12-07): the primary action
- * is an X intent link with the verdict post pre-written. X intents can't
- * attach images, so the PNG card is a separate, secondary download. */
+/* Sharing goes straight to X (Ren's call, 2026-12-07): the post text is
+ * the verdict, pre-written. X intent URLs CANNOT attach media, so:
+ *  - Primary (mobile, our main audience): Web Share API with the card PNG
+ *    as a File — the OS share sheet hands image + text to the X app.
+ *  - Fallback (most desktop browsers): open the X intent AND download the
+ *    PNG AND show a hint, so the user can attach it in the composer.
+ * The anchor keeps its intent href for no-JS / long-press use; the click
+ * handler below intercepts and runs the smart flow. */
 function xIntentUrl(coin) {
   return 'https://x.com/intent/post?text=' + encodeURIComponent(shareText(coin));
+}
+
+function cardFilename(coin) {
+  return `survival-check-${coin.symbol.toLowerCase()}-${coin._score.total}.png`;
+}
+
+async function cardBlob(coin) {
+  const cv = await drawShareCard(coin);
+  return new Promise(r => cv.toBlob(r, 'image/png'));
+}
+
+function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+/* Can this browser share FILES via the Web Share API? Probed once with a
+ * throwaway 1-byte file — canShare is a platform capability check, so the
+ * probe answers for the real card too. */
+let _canShareFiles = null;
+function canShareCardFiles() {
+  if (_canShareFiles !== null) return _canShareFiles;
+  try {
+    _canShareFiles = !!(navigator.share && navigator.canShare &&
+      navigator.canShare({ files: [new File(['x'], 'probe.png', { type: 'image/png' })] }));
+  } catch (e) { _canShareFiles = false; }
+  return _canShareFiles;
+}
+
+async function shareToX(ev) {
+  ev.preventDefault();
+  const coin = state.current; if (!coin) return;
+  if (canShareCardFiles()) {
+    try {
+      const blob = await cardBlob(coin);
+      if (blob) {
+        const file = new File([blob], cardFilename(coin), { type: 'image/png' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], text: shareText(coin) });
+          return; // shared (or handed to the share sheet) — done
+        }
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // user closed the share sheet
+      // anything else: fall through to the intent fallback below
+    }
+  }
+  // Fallback: intent tab + automatic PNG download + attach hint. This runs
+  // synchronously out of the click when files can't be shared, so the
+  // window.open stays inside the user-gesture window (no popup block).
+  window.open(xIntentUrl(coin), '_blank', 'noopener');
+  try {
+    const blob = await cardBlob(coin);
+    if (blob) {
+      downloadBlob(blob, cardFilename(coin));
+      const hint = document.getElementById('share-fallback-hint');
+      if (hint) hint.hidden = false;
+    }
+  } catch (e) { /* intent still opened; the Save button remains available */ }
 }
 
 /* Inline preview of the share card, rendered from the same canvas the
@@ -456,13 +525,9 @@ async function renderCardPreview(coin) {
 async function saveCardImage() {
   const coin = state.current; if (!coin) return;
   try {
-    const cv = await drawShareCard(coin);
-    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `survival-check-${coin.symbol.toLowerCase()}-${coin._score.total}.png`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    const blob = await cardBlob(coin);
+    if (!blob) throw new Error('card render failed');
+    downloadBlob(blob, cardFilename(coin));
     toast('✅ Card image saved — attach it to your post!');
   } catch (e) { toast('😕 Could not make the card image — try again.'); }
 }
