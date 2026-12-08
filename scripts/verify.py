@@ -15,6 +15,10 @@ import sys
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("VERIFY_BASE", "http://localhost:4174")
+# Optional theme pass: VERIFY_THEME=light|dark presets localStorage
+# 'sc-theme' before first paint (only when unset, so the persistence
+# check below can flip it) and adds theme assertions + screenshots.
+THEME = os.environ.get("VERIFY_THEME", "")
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SHOTS = os.path.join(ROOT, "shots")
 SHOTS_LIVE = os.path.join(ROOT, "shots-live")
@@ -50,8 +54,15 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
     errors = []
 
+    def preset_theme(p):
+        if THEME:
+            p.add_init_script(
+                "try { if (!localStorage.getItem('sc-theme')) "
+                "localStorage.setItem('sc-theme', '" + THEME + "'); } catch (e) {}")
+
     # ---------- Desktop ----------
     page = browser.new_page(viewport={"width": 1280, "height": 800})
+    preset_theme(page)
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(BASE, wait_until="networkidle")
@@ -61,6 +72,26 @@ with sync_playwright() as pw:
     status = page.locator("#status").inner_text()
     check("desktop: status line shows CoinGecko data", "CoinGecko" in status, status[:80])
     page.screenshot(path=os.path.join(SHOTS, "home-desktop.png"))
+
+    if THEME:
+        applied = page.evaluate("document.documentElement.dataset.theme")
+        check(f"theme[{THEME}]: data-theme applied on load", applied == THEME, f"data-theme={applied}")
+        bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
+        want_bg = "rgb(13, 18, 32)" if THEME == "dark" else "rgb(255, 248, 238)"
+        check(f"theme[{THEME}]: body background matches theme palette", bg == want_bg, bg)
+        check(f"theme[{THEME}]: theme toggle visible", page.locator("#theme-toggle").is_visible())
+        other = "light" if THEME == "dark" else "dark"
+        page.click("#theme-toggle")
+        flipped = page.evaluate("document.documentElement.dataset.theme")
+        check(f"theme[{THEME}]: toggle flips to {other}", flipped == other, f"data-theme={flipped}")
+        page.reload(wait_until="networkidle")
+        page.wait_for_selector(".top-card", timeout=20000)
+        persisted = page.evaluate("document.documentElement.dataset.theme")
+        check(f"theme[{THEME}]: choice persists across reload", persisted == other, f"data-theme={persisted}")
+        page.click("#theme-toggle")
+        back = page.evaluate("document.documentElement.dataset.theme")
+        check(f"theme[{THEME}]: toggle flips back to {THEME}", back == THEME, f"data-theme={back}")
+        page.screenshot(path=os.path.join(SHOTS, f"theme-{THEME}-desktop.png"))
 
     # Search ZEREBRO via the suggestion list.
     page.fill("#search", "ZEREBRO")
@@ -87,6 +118,8 @@ with sync_playwright() as pw:
           "Trend tracking just started" in ptxt or "% followers over" in ptxt, "")
     page.screenshot(path=os.path.join(SHOTS_LIVE, "social-pulse-desktop.png"), full_page=True)
     page.screenshot(path=os.path.join(SHOTS, "result-zerebro-desktop.png"), full_page=True)
+    if THEME:
+        page.screenshot(path=os.path.join(SHOTS, f"theme-{THEME}-result-desktop.png"), full_page=True)
 
     # Share: the primary action is a direct "Share on X" intent link
     # carrying the encoded verdict post; the PNG card is a secondary
@@ -144,12 +177,18 @@ with sync_playwright() as pw:
 
     # ---------- Mobile 390px ----------
     mob = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    preset_theme(mob)
     mob.on("pageerror", lambda e: errors.append("mobile: " + str(e)))
     mob.goto(BASE, wait_until="networkidle")
     mob.wait_for_selector(".top-card", timeout=20000)
     overflow = mob.evaluate("document.documentElement.scrollWidth <= 390")
     check("mobile: no horizontal overflow at 390px", overflow)
     mob.screenshot(path=os.path.join(SHOTS, "home-mobile.png"))
+    if THEME:
+        mt = mob.evaluate("document.documentElement.dataset.theme")
+        check(f"theme[{THEME}]: mobile uses the same theme", mt == THEME, f"data-theme={mt}")
+        check(f"theme[{THEME}]: mobile toggle reachable", mob.locator("#theme-toggle").is_visible())
+        mob.screenshot(path=os.path.join(SHOTS, f"theme-{THEME}-mobile.png"))
     mob.fill("#search", "moodeng")
     mob.keyboard.press("Enter")
     mob.wait_for_selector(".result-card", timeout=15000)
@@ -157,6 +196,8 @@ with sync_playwright() as pw:
     mverdict = mob.locator(".verdict").inner_text()
     check("mobile: lowercase search 'moodeng' works", len(mverdict.strip()) > 0, mverdict.strip())
     mob.screenshot(path=os.path.join(SHOTS, "result-moodeng-mobile.png"), full_page=True)
+    if THEME:
+        mob.screenshot(path=os.path.join(SHOTS, f"theme-{THEME}-result-mobile.png"), full_page=True)
     mpulse = mob.locator(".social")
     check("mobile: Social Pulse present with handle",
           mpulse.count() == 1 and "@" in mpulse.inner_text(), mpulse.inner_text().replace("\n", " · ")[:90] if mpulse.count() else "missing")

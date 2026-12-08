@@ -5,10 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Survival Check — Is this Solana token built to last?</title>
 <meta name="description" content="Type any Solana token and get a friendly 0–100 Survival Score: is it built to last, or about to die? Data by CoinGecko.">
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛟</text></svg>">
+<script>
+/* Theme: saved choice wins; first visit follows the OS/browser preference.
+ * Runs before the stylesheet paints so there is no flash of the wrong theme. */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('sc-theme'); } catch (e) { /* storage blocked */ }
+  if (t !== 'light' && t !== 'dark') {
+    t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  document.documentElement.dataset.theme = t;
+})();
+</script>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+<button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">🌙</button>
 <header class="hero">
   <div class="brand"><span class="brand-mark">🛟</span> Survival&nbsp;Check</div>
   <h1>Is this Solana token<br>built to last — or about to die?</h1>

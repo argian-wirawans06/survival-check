@@ -17,6 +17,12 @@ their token's verdict, friends check theirs.
 Built for the **Superteam Long Tail CoinGecko API Hackathon — Track C:
 Consumer Apps**. All market data comes from the **CoinGecko API**.
 
+**Light + Dark mode:** a 🌙/☀️ toggle (top-right) switches the whole UI
+between the warm light theme and a deep-navy dark theme. The choice is
+remembered (`localStorage`); a first visit follows the OS/browser
+preference. The saved share-card PNG keeps one fixed light branded
+style in both themes.
+
 > Scores are data signals, not financial advice.
 
 ## How it differs from our other Long Tail entries

@@ -1,5 +1,34 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-08 — FEATURE: Light + Dark mode (Ren's instruction)
+
+- **What:** a 🌙/☀️ theme toggle (fixed top-right, 46px touch target)
+  switches the whole UI between the original warm light theme and a new
+  deliberately designed dark theme (deep navy `#0d1220` surfaces, lifted
+  card `#1a2138`, softened text, lightened violet/link accents, cool
+  violet/blue background glows, inverted white "Share on X" pill). All
+  component colors in styles.css now come from CSS variables — the dark
+  palette is a `:root[data-theme="dark"]` override block, not an invert
+  filter. The initial theme is set pre-paint by an inline script in
+  index.html: saved choice (`localStorage` key `sc-theme`) wins, first
+  visit follows `prefers-color-scheme`; OS changes are followed live
+  until the user picks a theme explicitly. No color transitions on
+  surfaces — a flip is instant (a fade left text washed out against
+  still-fading backgrounds, caught in screenshots).
+- **Share-card PNG:** unchanged — it keeps its one fixed branded light
+  pastel style in both themes (it's a shareable brand asset, and its
+  canvas colors were already hard-coded light).
+- **Verification:** `scripts/verify.py` gained a `VERIFY_THEME=light|dark`
+  mode (presets `sc-theme`, asserts the applied theme, palette body
+  background, toggle visibility/flip/persistence-across-reload, mobile
+  parity, and saves `shots/theme-{light,dark}-*.png`). Results:
+  **37/37 in dark, 37/37 in light** (29 original checks + 8 theme
+  checks each), **29/29** in the default unmodified invocation, plus a
+  separate OS-default probe (dark/light/no-preference → correct theme,
+  nothing saved) 3/3. Zero JS errors; no mobile overflow in either
+  theme; dark screenshots eyeballed for contrast (gauge, verdict card,
+  Why?, Social Pulse, top-10, buttons all readable).
+
 ## 2026-12-08 — TWEAK: Share line 1 is cashtag-only + Socials line tags the project (Ren's instruction)
 
 - **What:** two share-text-only changes (app.js):

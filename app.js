@@ -408,6 +408,42 @@ function showNotFound(q, err) {
   $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+/* ---------------- Theme toggle ----------------
+ * The initial theme is set by the inline script in index.html (saved
+ * choice, else OS preference) before first paint. Here we only wire the
+ * button: flip, persist, and keep following the OS until the user picks
+ * a theme explicitly. */
+function syncThemeToggle() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const btn = $('#theme-toggle');
+  if (!btn) return;
+  btn.textContent = dark ? '☀️' : '🌙';
+  btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+}
+function initTheme() {
+  syncThemeToggle();
+  const btn = $('#theme-toggle');
+  if (btn) btn.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('sc-theme', next); } catch (e) { /* storage blocked */ }
+    syncThemeToggle();
+  });
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onOsChange = e => {
+      let saved = null;
+      try { saved = localStorage.getItem('sc-theme'); } catch (err) { /* storage blocked */ }
+      if (saved !== 'light' && saved !== 'dark') {
+        document.documentElement.dataset.theme = e.matches ? 'dark' : 'light';
+        syncThemeToggle();
+      }
+    };
+    if (mq.addEventListener) mq.addEventListener('change', onOsChange);
+    else if (mq.addListener) mq.addListener(onOsChange);
+  }
+}
+
 /* ---------------- Boot ---------------- */
 
 async function boot() {
@@ -440,4 +476,5 @@ $('#search').addEventListener('input', e => {
 $('#search').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); searchAndShow(e.target.value); } });
 $('#go').addEventListener('click', () => searchAndShow($('#search').value));
 document.addEventListener('click', e => { if (!e.target.closest('.search-wrap')) $('#suggest').hidden = true; });
+initTheme();
 boot();
