@@ -186,9 +186,10 @@ with sync_playwright() as pw:
 
     # Share: the anchor href is a direct "Share on X" intent link carrying
     # the encoded verdict post (kept for no-JS use), but the click handler
-    # runs the smart flow: Web Share API with the PNG attached where file
-    # sharing exists, intent + auto-download + attach hint where it
-    # doesn't. The branches are exercised on stubbed pages further below.
+    # runs the device-gated flow: Web Share API with the PNG attached on
+    # mobile only, intent + auto-download + attach hint everywhere else
+    # (desktop included, even when canShare({files}) is true). The
+    # branches are exercised on stubbed pages further below.
     href = page.locator("#share-x").get_attribute("href") or ""
     check("share: primary action is an X intent link",
           href.startswith("https://x.com/intent/post?text="), href[:64])
@@ -220,16 +221,39 @@ with sync_playwright() as pw:
     page.screenshot(path=os.path.join(SHOTS, "result-share-desktop.png"), full_page=True)
 
     # Share-flow branches, on throwaway pages with the share APIs stubbed
-    # before load (headless desktop Chrome has no real share sheet):
-    #  A) canShare({files}) true  -> navigator.share receives PNG + text,
-    #     and the intent fallback must NOT fire.
-    #  B) canShare false          -> X intent opened, PNG auto-downloaded,
-    #     attach hint shown, navigator.share untouched.
+    # before load (headless Chrome has no real share sheet). The flow is
+    # device-gated (2026-12-08 regression fix): Web Share is mobile-only,
+    # because desktop Chrome reports canShare({files}) === true but its
+    # OS sheet has no X target.
+    #  A) simulated MOBILE (mobile UA + coarse pointer) + canShare true
+    #     -> navigator.share receives PNG + text; intent must NOT fire.
+    #  B) simulated DESKTOP (coarse pointer false) + canShare TRUE
+    #     -> fallback anyway: X intent opened, PNG auto-downloaded,
+    #     attach hint shown, navigator.share never called.
     SHARE_STUB = """
       window.__shareCalls = [];
       window.__openedUrls = [];
       try { window.open = function (url) { window.__openedUrls.push(String(url)); return null; }; } catch (e) {}
     """
+    def MM_STUB(coarse):
+        # Pin matchMedia('(pointer: coarse)') so the device gate is
+        # deterministic in headless Chrome; other queries delegate.
+        return """
+      try {
+        var __origMM = window.matchMedia ? window.matchMedia.bind(window) : null;
+        window.matchMedia = function (q) {
+          if (String(q).indexOf('pointer') !== -1) {
+            return { matches: %s, media: String(q), onchange: null,
+              addEventListener: function () {}, removeEventListener: function () {},
+              addListener: function () {}, removeListener: function () {},
+              dispatchEvent: function () { return false; } };
+          }
+          return __origMM ? __origMM(q) : { matches: false, media: String(q), onchange: null,
+            addEventListener: function () {}, removeEventListener: function () {},
+            addListener: function () {}, removeListener: function () {} };
+        };
+      } catch (e) {}
+    """ % ("true" if coarse else "false")
     def open_result_page(p):
         preset_theme(p)
         p.goto(BASE, wait_until="networkidle")
@@ -239,8 +263,11 @@ with sync_playwright() as pw:
         p.locator("#suggest button").first.click()
         p.wait_for_selector(".result-card", timeout=10000)
 
-    spage = browser.new_page(viewport={"width": 1280, "height": 800})
-    spage.add_init_script(SHARE_STUB + """
+    spage = browser.new_page(
+        viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+        user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+                   "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
+    spage.add_init_script(SHARE_STUB + MM_STUB(True) + """
       try {
         Object.defineProperty(navigator, 'share', { configurable: true,
           value: async function (data) {
@@ -259,40 +286,47 @@ with sync_playwright() as pw:
     spage.click("#share-x")
     spage.wait_for_function("window.__shareCalls.length === 1", timeout=20000)
     call = spage.evaluate("window.__shareCalls[0]")
-    check("shareflow: Web Share branch sends exactly one PNG file",
+    check("shareflow[mobile]: Web Share branch sends exactly one PNG file",
           call["fileCount"] == 1 and call["fileType"] == "image/png"
           and call["fileName"].startswith("survival-check-zerebro-") and call["fileName"].endswith(".png"),
           f"{call['fileName']} {call['fileType']}")
-    check("shareflow: Web Share branch carries the verdict text",
+    check("shareflow[mobile]: Web Share branch carries the verdict text",
           "I checked $ZEREBRO" in call["text"] and "/100" in call["text"],
           call["text"].split("\n")[0][:70])
-    check("shareflow: Web Share branch does NOT open the intent fallback",
+    check("shareflow[mobile]: Web Share branch does NOT open the intent fallback",
           spage.evaluate("window.__openedUrls.length") == 0
           and spage.locator("#share-fallback-hint").is_hidden())
     spage.close()
 
+    # Desktop regression case: canShare({files}) is TRUE (real desktop
+    # Chrome behaviour) and navigator.share exists — the flow must still
+    # take the fallback because the device is not mobile.
     fpage = browser.new_page(viewport={"width": 1280, "height": 800})
-    fpage.add_init_script(SHARE_STUB + """
+    fpage.add_init_script(SHARE_STUB + MM_STUB(False) + """
       try {
+        Object.defineProperty(navigator, 'share', { configurable: true,
+          value: async function (data) {
+            window.__shareCalls.push({ fileCount: data.files ? data.files.length : 0 });
+          } });
         Object.defineProperty(navigator, 'canShare', { configurable: true,
-          value: function () { return false; } });
+          value: function (data) { return !!(data && data.files && data.files.length); } });
       } catch (e) {}
     """)
     open_result_page(fpage)
     with fpage.expect_download(timeout=20000) as fdl:
         fpage.click("#share-x")
     fname = fdl.value.suggested_filename
-    check("shareflow: fallback auto-downloads the card PNG",
+    check("shareflow[desktop]: fallback auto-downloads the card PNG despite canShare=true",
           fname.startswith("survival-check-zerebro-") and fname.endswith(".png"), fname)
     opened = fpage.evaluate("window.__openedUrls")
-    check("shareflow: fallback opens the X intent",
+    check("shareflow[desktop]: fallback opens the X intent",
           len(opened) == 1 and opened[0].startswith("https://x.com/intent/post?text="),
           opened[0][:64] if opened else "none")
     fpage.wait_for_selector("#share-fallback-hint:visible", timeout=5000)
     fhint = fpage.locator("#share-fallback-hint").inner_text()
-    check("shareflow: fallback shows the attach hint",
+    check("shareflow[desktop]: fallback shows the attach hint",
           "tap the 🖼 icon" in fhint and "attach it" in fhint, fhint.strip()[:80])
-    check("shareflow: fallback does NOT call navigator.share",
+    check("shareflow[desktop]: OS share sheet is never invoked on desktop",
           fpage.evaluate("window.__shareCalls.length") == 0)
     fpage.close()
 

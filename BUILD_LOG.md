@@ -1,5 +1,29 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-08 — FIX (regression): Share on desktop goes straight to X again
+
+- **Problem:** Ren's own test on Windows desktop Chrome — tapping Share
+  opened the Windows OS share sheet (My Phone, OneNote, WhatsApp,
+  Telegram… — no X), because desktop Chrome reports
+  `navigator.canShare({ files }) === true`. Before the image-carrying
+  change, Share went straight to the X compose tab, which is what Ren
+  wants on desktop. The Web Share path only helps on mobile, where the
+  X app is a share target.
+- **Fix:** the Web Share branch is now device-gated by a new
+  `isMobileShareTarget()` — mobile = `matchMedia('(pointer: coarse)')`
+  matches OR a mobile user-agent string. `canShare({files})` remains a
+  secondary condition for the mobile branch only. Desktop ALWAYS takes
+  the fallback: X intent tab + auto-downloaded card PNG + the
+  "🖼️ Card image saved — tap the 🖼 icon to attach it" hint. Save
+  button, inline preview, share text, both themes untouched.
+- **Verification:** `scripts/verify.py` shareflow checks now simulate
+  the device: mobile page (iPhone UA + coarse-pointer stub) with
+  canShare true → Web Share receives the PNG, intent never opens;
+  desktop page (coarse-pointer stubbed false) with canShare TRUE and a
+  recording `navigator.share` stub → fallback fires (intent opened,
+  PNG downloaded, hint shown) and `navigator.share` is never called.
+  **58/58 default, 66/66 dark, 66/66 light**, zero JS errors.
+
 ## 2026-12-08 — FIX: Share to X now carries the card image (Ren's report)
 
 - **Problem:** Ren tested Share on X — the composer opened with the

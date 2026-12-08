@@ -53,7 +53,10 @@ on mobile browsers the card PNG goes through the Web Share API
 (`navigator.share` with files) straight into the X app; on desktop,
 where X intent URLs can't attach media, the click opens the
 composer, auto-downloads the PNG, and shows a hint to attach it
-with the composer's 🖼 icon.
+with the composer's 🖼 icon. The Web Share branch is gated on the
+device being mobile (coarse pointer or mobile UA) — desktop Chrome
+reports `canShare({files})` as true but its OS share sheet has no X
+target, so desktops always take the straight-to-X composer path.
 
 ## How it differs from our other Long Tail entries
 

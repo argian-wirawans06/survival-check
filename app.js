@@ -430,10 +430,15 @@ function loadImage(src) {
 
 /* Sharing goes straight to X (Ren's call, 2026-12-07): the post text is
  * the verdict, pre-written. X intent URLs CANNOT attach media, so:
- *  - Primary (mobile, our main audience): Web Share API with the card PNG
- *    as a File — the OS share sheet hands image + text to the X app.
- *  - Fallback (most desktop browsers): open the X intent AND download the
+ *  - Mobile only: Web Share API with the card PNG as a File — the OS
+ *    share sheet hands image + text to the X app.
+ *  - Desktop: ALWAYS the fallback — open the X intent AND download the
  *    PNG AND show a hint, so the user can attach it in the composer.
+ * The device gate matters (regression, 2026-12-08): desktop Chrome DOES
+ * report canShare({files}) === true, but its "share sheet" is the
+ * Windows OS sheet (My Phone, OneNote, WhatsApp…) with no X target —
+ * Ren tested it and wants the straight-to-X tab back. So capability
+ * alone must never route a desktop browser into Web Share.
  * The anchor keeps its intent href for no-JS / long-press use; the click
  * handler below intercepts and runs the smart flow. */
 function xIntentUrl(coin) {
@@ -470,10 +475,29 @@ function canShareCardFiles() {
   return _canShareFiles;
 }
 
+/* Is this a mobile device, where the OS share sheet actually contains
+ * the X app? Primary signal: a coarse pointer (touch-first device) via
+ * matchMedia('(pointer: coarse)'); secondary: a mobile user-agent
+ * string. Either one marks the device as mobile. Desktop Chrome on
+ * Windows reports canShare({files}) === true yet has no X in its OS
+ * sheet, so desktops must fail this check even when capable. */
+let _isMobile = null;
+function isMobileShareTarget() {
+  if (_isMobile !== null) return _isMobile;
+  let coarse = false;
+  try { coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (e) { /* ignore */ }
+  const uaMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i
+    .test(navigator.userAgent || '');
+  _isMobile = coarse || uaMobile;
+  return _isMobile;
+}
+
 async function shareToX(ev) {
   ev.preventDefault();
   const coin = state.current; if (!coin) return;
-  if (canShareCardFiles()) {
+  // Web Share is mobile-only; on desktop it lands on an OS share sheet
+  // with no X target, so desktops skip straight to the intent fallback.
+  if (isMobileShareTarget() && canShareCardFiles()) {
     try {
       const blob = await cardBlob(coin);
       if (blob) {
@@ -488,9 +512,10 @@ async function shareToX(ev) {
       // anything else: fall through to the intent fallback below
     }
   }
-  // Fallback: intent tab + automatic PNG download + attach hint. This runs
-  // synchronously out of the click when files can't be shared, so the
-  // window.open stays inside the user-gesture window (no popup block).
+  // Fallback (all desktops, plus mobile without file sharing): intent tab
+  // + automatic PNG download + attach hint. This runs synchronously out
+  // of the click, so the window.open stays inside the user-gesture
+  // window (no popup block).
   window.open(xIntentUrl(coin), '_blank', 'noopener');
   try {
     const blob = await cardBlob(coin);
