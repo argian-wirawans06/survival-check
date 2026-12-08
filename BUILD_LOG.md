@@ -1,5 +1,61 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-08 — FEATURES: Market lists (Top 100 / Gainers / Losers) + CA row + share-card preview (Ren's instructions)
+
+- **Market lists:** a tabbed "📊 Explore the market" section under the
+  top survivors — **Top 100** (by market cap), **🚀 Gainers** and
+  **📉 Losers** (biggest 24h moves, top 15 each). All three derive
+  from the tracked index (221 unique Solana tokens across the
+  snapshot's three CoinGecko categories) — NOT the whole market, and
+  the per-tab sub-labels say exactly that ("…among the 221 Solana
+  tokens we track" / "…among tracked Solana tokens"). Rows show rank,
+  logo, name, symbol · price, and the Survival Score; mover rows show
+  the 24h % in theme-aware green/red (`--up`/`--down` variables) with
+  an explicit "24h" label. Tapping any row opens that token's check,
+  same as a top-survivor card. Lists re-render on every ingest, so the
+  live pump.fun refresh updates them too.
+- **Overflow bug found + fixed:** the first verify run failed the
+  390px checks — one long-named Top 100 row stretched the whole CSS
+  grid column to 628px. Fixed structurally: `minmax(0, 1fr)` grid
+  columns, `min-width: 0` rows, `overflow: hidden` name column with
+  ellipsis. All overflow checks pass again in both themes.
+- **Contract address (CA):** every result card with a verified mint
+  shows a CA row — truncated address (first 6 … last 4), a **📋 Copy
+  CA** button (clipboard API + execCommand fallback, "✅ Copied"
+  confirmation + toast), and a **Buy on Jupiter ↗** outbound link
+  (`https://jup.ag/swap/SOL-<mint>`, SOL → token prefilled, opens
+  externally). **No wallet connect, no in-app buying** — deliberate:
+  a safety-check tool doesn't ask for your wallet. Mint sourcing is
+  verified-only: `fetch-snapshot.mjs` now captures CoinGecko
+  `platforms.solana` (base58-validated, 32–44 chars) during
+  enrichment, and a new `scripts/fetch-mints.mjs` backfilled the
+  current snapshot WITHOUT touching market data — **220/221 tokens
+  have a mint, 0 request failures**; the one null is native SOL
+  itself, which has no mint, and its CA row correctly stays hidden.
+  Live-searched tokens outside the snapshot get their mint from the
+  DexScreener pair's baseToken address via the existing fallback.
+  ZEREBRO `8x5Vqb…o2Wn`, MOODENG `ED5nyy…HzPJBY` verified in-app.
+- **Share-card preview:** the result view now renders the share card
+  inline under the share buttons (same `drawShareCard` canvas the
+  save button downloads — what you see is what you share), framed
+  with theme variables while the card art keeps its fixed branded
+  light style. It regenerates on every new check; tapping the
+  preview saves the image (same action as the Save button). Also
+  hardened `loadImage` with a 4s timeout so a hung logo request can
+  never stall the card or the preview.
+- **Copy on market rows: deliberately NOT added.** The rows are
+  single tap targets that open the check; a nested copy button
+  inside a <button> row is invalid HTML and a mis-tap magnet on
+  mobile. Copy lives on the result view, one tap away via the row.
+- **Verification:** `scripts/verify.py` extended (row counts, tab
+  switching, honest sub-labels, row-tap → check, CA truncation /
+  Jupiter href / Copied state / hidden-when-null, preview render +
+  width fit, mobile overflow in every state) — **51/51 default,
+  59/59 dark, 59/59 light**, zero JS errors. Screenshots:
+  `shots/markets-desktop.png`, `shots/markets-mobile.png`,
+  `shots/result-preview-desktop.png`, `shots/result-preview-mobile.png`.
+
+## 2026-12-08 — FEATURE: Light + Dark mode (Ren's instruction)
 ## 2026-12-08 — FEATURE: Light + Dark mode (Ren's instruction)
 
 - **What:** a 🌙/☀️ theme toggle (fixed top-right, 46px touch target)

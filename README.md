@@ -25,6 +25,31 @@ style in both themes.
 
 > Scores are data signals, not financial advice.
 
+## Explore the market
+
+Below the top survivors, three tabbed lists over the **tracked set**
+(the ~220 Solana tokens in the snapshot — the labels say so; these are
+not whole-market lists): **Top 100** by market cap, **🚀 Gainers** and
+**📉 Losers** (biggest 24h price moves, top 15 each). Every row shows
+the token's price, its Survival Score, and — on the mover tabs — its
+24h change with an explicit "24h" label. Tapping any row runs that
+token's check.
+
+## Contract address + share-card preview
+
+Every result card shows the token's **contract address (CA)** —
+truncated, with a one-tap **Copy CA** button — plus a **Buy on
+Jupiter** button that deep-links to jup.ag with SOL → that token
+prefilled. The mint comes only from verified data (CoinGecko
+`platforms.solana`, base58-validated by the fetcher; DexScreener's
+pair address for live-searched tokens). A token with no mint on record
+(native SOL itself, for example) simply shows no CA row — an address
+is never guessed. The app **never connects a wallet and never handles
+a trade**; Jupiter is an outbound link only. The share card is also
+rendered as an **inline preview** under the share buttons — what you
+see is exactly what the save button downloads — and tapping the
+preview saves the image too.
+
 ## How it differs from our other Long Tail entries
 
 | | Track A — Long-Tail Radar | Track B — Radar Agent | **Track C — Survival Check** |
@@ -118,11 +143,14 @@ node scripts/serve.mjs            # http://localhost:4174
 ## Files
 
 - `index.html` / `styles.css` / `app.js` — the app (search, gauge, Why?,
-  Social Pulse, top-10 survivors, share card generator)
+  Social Pulse, top-10 survivors, market lists, CA row, share card
+  generator + inline preview)
 - `scoring.js` — scoring engine + consumer explanation layer (Node + browser)
 - `config.js` — public config (`appUrl` = the live Cloudflare Pages URL)
-- `scripts/fetch-snapshot.mjs` (markets + Social Pulse enrichment),
-  `scripts/serve.mjs`, `scripts/verify.py`
+- `scripts/fetch-snapshot.mjs` (markets + Social Pulse + mint
+  enrichment), `scripts/fetch-mints.mjs` (mint-only backfill that
+  leaves market data untouched), `scripts/serve.mjs`,
+  `scripts/verify.py`
 - `data/snapshot.json` — bundled market + social snapshot (public data only)
 - `data/social-history.json` — X follower-count history (last 30 points
   per token), appended by the fetcher
@@ -135,5 +163,8 @@ against real data: home render, ZEREBRO search, gauge animation, all five
 explanations, the Social Pulse panel (real handle + verdict chip, the
 no-data state), the Share on X intent link (encoded token, verdict,
 score, app URL, and Socials line), the share-card PNG download, top-10
-tap, and the 390px mobile layout. Latest run:
-**23/23 checks passed** — see BUILD_LOG.md.
+tap, the market lists (Top 100 / Gainers / Losers), the CA row
+(truncated mint, Copy, Jupiter link, hidden when no mint), the
+share-card inline preview, and the 390px mobile layout in both
+themes. Latest run: **51/51 checks passed** (59/59 per theme run) —
+see BUILD_LOG.md.

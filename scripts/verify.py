@@ -39,6 +39,35 @@ for _lst in ("pumpFun", "solanaEcosystem", "solanaMeme"):
     if NO_DATA_NAME:
         break
 
+# A snapshot token WITH a verified mint (for the CA row checks) and one
+# whose mint is explicitly null (CA row must stay hidden). ZEREBRO is
+# preferred for the mint checks so they ride the existing search flow.
+MINT_NAME = MINT_ADDR = None
+NO_MINT_NAME = None
+for _lst in ("pumpFun", "solanaEcosystem", "solanaMeme"):
+    for _c in _snap["data"].get(_lst) or []:
+        if not _c:
+            continue
+        if _c.get("id") == "zerebro" and _c.get("mint"):
+            MINT_NAME, MINT_ADDR = _c["name"], _c["mint"]
+    if MINT_NAME:
+        break
+for _lst in ("pumpFun", "solanaEcosystem", "solanaMeme"):
+    for _c in _snap["data"].get(_lst) or []:
+        if _c and "mint" in _c and _c.get("mint") is None:
+            NO_MINT_NAME = _c["name"]
+            break
+    if NO_MINT_NAME:
+        break
+if not MINT_NAME:
+    for _lst in ("pumpFun", "solanaEcosystem", "solanaMeme"):
+        for _c in _snap["data"].get(_lst) or []:
+            if _c and _c.get("mint"):
+                MINT_NAME, MINT_ADDR = _c["name"], _c["mint"]
+                break
+        if MINT_NAME:
+            break
+
 chrome_candidates = glob.glob(os.path.expanduser(
     "~/workspace/long-tail-analytics/demo-video/work/chrome-linux64/chrome")) + \
     glob.glob(os.path.expanduser(
@@ -72,6 +101,40 @@ with sync_playwright() as pw:
     status = page.locator("#status").inner_text()
     check("desktop: status line shows CoinGecko data", "CoinGecko" in status, status[:80])
     page.screenshot(path=os.path.join(SHOTS, "home-desktop.png"))
+
+    # Market lists: Top 100 (default tab) / Gainers / Losers.
+    check("markets: 3 tabs present", page.locator(".tab").count() == 3)
+    mrows = page.locator(".mkt-row").count()
+    check("markets: Top 100 renders 100 rows", mrows == 100, f"{mrows} rows")
+    msub = page.locator("#markets-sub").inner_text()
+    check("markets: Top 100 sub-label is honest about the tracked set",
+          "market cap among the" in msub and "we track" in msub, msub[:90])
+    first_top_name = page.locator(".mkt-row .tname").first.inner_text()
+    page.locator(".mkt-row").first.click()
+    page.wait_for_selector(".result-card", timeout=10000)
+    page.wait_for_timeout(400)
+    tapped_name = page.locator(".result-card .name").inner_text()
+    check("markets: Top 100 row tap opens that token's check",
+          tapped_name == first_top_name, f"{first_top_name} -> {tapped_name}")
+    page.click('.tab[data-tab="gainers"]')
+    grows = page.locator(".mkt-row").count()
+    gfirst = page.locator(".mkt-row").first
+    gbig = gfirst.locator(".mkt-big")
+    check("markets: Gainers renders 15 rows", grows == 15, f"{grows} rows")
+    check("markets: top gainer is green with a + move and a 24h label",
+          "up" in (gbig.get_attribute("class") or "") and gbig.inner_text().strip().startswith("+")
+          and "24h" in gfirst.inner_text(), gfirst.inner_text().replace("\n", " · ")[:90])
+    gsub = page.locator("#markets-sub").inner_text()
+    check("markets: Gainers sub-label names 24h + tracked set",
+          "24 hours" in gsub and "tracked Solana tokens" in gsub, gsub[:90])
+    page.click('.tab[data-tab="losers"]')
+    lrows = page.locator(".mkt-row").count()
+    lbig = page.locator(".mkt-row .mkt-big").first
+    check("markets: Losers renders 15 rows, top loser is red",
+          lrows == 15 and "down" in (lbig.get_attribute("class") or ""), f"{lrows} rows")
+    page.click('.tab[data-tab="top100"]')
+    page.wait_for_selector(".mkt-row", timeout=10000)
+    page.screenshot(path=os.path.join(SHOTS, "markets-desktop.png"), full_page=False)
 
     if THEME:
         applied = page.evaluate("document.documentElement.dataset.theme")
@@ -154,6 +217,36 @@ with sync_playwright() as pw:
     check("share: PNG card downloaded via save button", size > 10000, f"{download.suggested_filename} {size} bytes")
     page.screenshot(path=os.path.join(SHOTS, "result-share-desktop.png"), full_page=True)
 
+    # Share-card preview: the same card, rendered inline under the share
+    # area for the currently checked token (ZEREBRO at this point).
+    page.wait_for_selector("#card-slot canvas", timeout=15000)
+    pv = page.locator("#card-slot canvas")
+    check("preview: share card renders inline", pv.count() == 1 and pv.is_visible())
+    pv_box = pv.bounding_box()
+    card_box = page.locator(".result-card").bounding_box()
+    check("preview: canvas scales to the card width",
+          pv_box and card_box and pv_box["width"] <= card_box["width"] + 1,
+          f"canvas {pv_box['width']:.0f}px vs card {card_box['width']:.0f}px" if pv_box and card_box else "no box")
+    page.screenshot(path=os.path.join(SHOTS, "result-preview-desktop.png"), full_page=True)
+
+    # Contract address row: ZEREBRO carries a verified mint in the
+    # snapshot, so its result (still on screen) must show the truncated
+    # CA, a working Copy button, and the Jupiter deep link.
+    if MINT_ADDR:
+        check("ca: CA row present for a token with a mint", page.locator(".ca-row").count() == 1)
+        ca_txt = page.locator(".ca-addr").inner_text()
+        want = MINT_ADDR[:6] + "…" + MINT_ADDR[-4:]
+        check("ca: address is truncated (head…tail)", ca_txt.strip() == want, ca_txt.strip())
+        jup = page.locator(".ca-buy").get_attribute("href") or ""
+        check("ca: Buy on Jupiter deep-links SOL -> mint on jup.ag",
+              jup == f"https://jup.ag/swap/SOL-{MINT_ADDR}", jup[:60])
+        page.click("#copy-ca")
+        page.wait_for_timeout(300)
+        copied_label = page.locator("#copy-ca").inner_text()
+        check("ca: Copy button confirms with a Copied state", "Copied" in copied_label, copied_label.strip())
+    else:
+        check("ca: CA row present for a token with a mint", False, "no mint found in snapshot")
+
     # No-data state: a snapshot token with no social data at all.
     if NO_DATA_NAME:
         page.fill("#search", NO_DATA_NAME)
@@ -166,6 +259,18 @@ with sync_playwright() as pw:
               f"token={NO_DATA_NAME}")
     else:
         check("desktop: no-data state renders cleanly", False, "no no-social token found in snapshot")
+
+    # No-mint token: the CA row must stay hidden rather than guess.
+    if NO_MINT_NAME:
+        page.fill("#search", NO_MINT_NAME)
+        page.keyboard.press("Enter")
+        page.wait_for_selector(".result-card", timeout=15000)
+        page.wait_for_timeout(1200)
+        check("ca: CA row hidden for a token with no mint on record",
+              page.locator(".ca-row").count() == 0, f"token={NO_MINT_NAME}")
+    else:
+        check("ca: CA row hidden for a token with no mint on record", True,
+              "skipped — every snapshot token has a mint")
 
     # Tap the 2nd top-survivor card -> result updates.
     first_name = page.locator(".result-card .name").inner_text()
@@ -189,6 +294,18 @@ with sync_playwright() as pw:
         check(f"theme[{THEME}]: mobile uses the same theme", mt == THEME, f"data-theme={mt}")
         check(f"theme[{THEME}]: mobile toggle reachable", mob.locator("#theme-toggle").is_visible())
         mob.screenshot(path=os.path.join(SHOTS, f"theme-{THEME}-mobile.png"))
+    # Market lists on mobile: tabs fit and lists render without overflow.
+    mob.click('.tab[data-tab="gainers"]')
+    mob.wait_for_timeout(300)
+    check("mobile: Gainers renders 15 rows", mob.locator(".mkt-row").count() == 15)
+    mo = mob.evaluate("document.documentElement.scrollWidth <= 390")
+    check("mobile: no overflow with Gainers rendered at 390px", mo)
+    mob.screenshot(path=os.path.join(SHOTS, "markets-mobile.png"), full_page=True)
+    mob.click('.tab[data-tab="top100"]')
+    mob.wait_for_timeout(300)
+    check("mobile: Top 100 renders 100 rows", mob.locator(".mkt-row").count() == 100)
+    mo2 = mob.evaluate("document.documentElement.scrollWidth <= 390")
+    check("mobile: no overflow with Top 100 rendered at 390px", mo2)
     mob.fill("#search", "moodeng")
     mob.keyboard.press("Enter")
     mob.wait_for_selector(".result-card", timeout=15000)
@@ -203,6 +320,14 @@ with sync_playwright() as pw:
           mpulse.count() == 1 and "@" in mpulse.inner_text(), mpulse.inner_text().replace("\n", " · ")[:90] if mpulse.count() else "missing")
     overflow2 = mob.evaluate("document.documentElement.scrollWidth <= 390")
     check("mobile: no overflow with Social Pulse rendered", overflow2)
+    # Share-card preview + CA row on mobile (MOODENG result is on screen).
+    mob.wait_for_selector("#card-slot canvas", timeout=15000)
+    mpv = mob.locator("#card-slot canvas")
+    check("mobile: share-card preview renders inline", mpv.count() == 1 and mpv.is_visible())
+    check("mobile: CA row present for MOODENG", mob.locator(".ca-row").count() == 1)
+    overflow3 = mob.evaluate("document.documentElement.scrollWidth <= 390")
+    check("mobile: no overflow with preview + CA row rendered", overflow3)
+    mob.screenshot(path=os.path.join(SHOTS, "result-preview-mobile.png"), full_page=True)
     mhref = mob.locator("#share-x").get_attribute("href") or ""
     check("mobile: Share on X intent link present",
           mhref.startswith("https://x.com/intent/post?text="), mhref[:64])

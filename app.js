@@ -14,7 +14,7 @@ const fmtPrice = n => n == null ? '—' : n >= 1 ? '$' + (+n).toFixed(2) : n >= 
 const pct = n => n == null ? '—' : (n >= 0 ? '+' : '') + (+n).toFixed(1) + '%';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-const state = { index: new Map(), pump: [], current: null, snapshotAt: null };
+const state = { index: new Map(), pump: [], current: null, snapshotAt: null, tab: 'top100' };
 
 /* If a token logo can't load (offline, CDN hiccup), swap in a friendly
  * letter badge instead of a broken-image icon. Error events for <img>
@@ -38,6 +38,7 @@ function ingest(data) {
   for (const c of all) if (c && c.id && !state.index.has(c.id)) state.index.set(c.id, scoreCoin(c));
   state.pump = (data.pumpFun || []).map(scoreCoin).sort((a, b) => b._score.total - a._score.total);
   renderTop();
+  renderMarkets();
 }
 
 function renderTop() {
@@ -52,6 +53,53 @@ function renderTop() {
   }).join('');
   document.querySelectorAll('.top-card').forEach(el =>
     el.addEventListener('click', () => showResult(state.index.get(el.dataset.id) || state.pump.find(p => p.id === el.dataset.id), { scroll: true })));
+}
+
+/* ---------------- Market lists (Top 100 / Gainers / Losers) ----------------
+ * All three lists come from the tracked index only (the ~220 Solana
+ * tokens bundled in the snapshot + live refresh) — NOT the whole
+ * CoinGecko market — and the sub-labels say so honestly. Top 100 ranks
+ * by market cap; Gainers/Losers rank by 24h price change and show the
+ * top 15 movers. Every row carries the token's Survival Score and taps
+ * through to its check, exactly like a top-survivor card. */
+function renderMarkets() {
+  const list = $('#mkt-list'); if (!list) return;
+  const all = [...state.index.values()];
+  let rows, sub;
+  if (state.tab === 'top100') {
+    rows = all.filter(c => c.market_cap != null)
+      .sort((a, b) => b.market_cap - a.market_cap).slice(0, 100);
+    sub = `The 100 biggest by market cap among the ${all.length} Solana tokens we track. Tap one to check it.`;
+  } else {
+    const gainers = state.tab === 'gainers';
+    rows = all.filter(c => typeof c.price_change_percentage_24h === 'number')
+      .sort((a, b) => gainers
+        ? b.price_change_percentage_24h - a.price_change_percentage_24h
+        : a.price_change_percentage_24h - b.price_change_percentage_24h)
+      .slice(0, 15);
+    sub = gainers
+      ? 'Biggest price rises in the last 24 hours among tracked Solana tokens. Tap one to check it.'
+      : 'Biggest price drops in the last 24 hours among tracked Solana tokens. Tap one to check it.';
+  }
+  $('#markets-sub').textContent = sub;
+  list.innerHTML = rows.map((c, i) => {
+    const v = S.VERDICTS[c._score.verdict];
+    const chg = c.price_change_percentage_24h;
+    const big = state.tab === 'top100'
+      ? `<span class="mkt-big">${fmt$(c.market_cap)}</span>`
+      : `<span class="mkt-big ${chg >= 0 ? 'up' : 'down'}">${pct(chg)}</span>`;
+    const small = state.tab === 'top100'
+      ? `Score <b style="color:${v.color}">${c._score.total}</b>`
+      : `24h · Score <b style="color:${v.color}">${c._score.total}</b>`;
+    return `<button type="button" class="mkt-row" data-id="${esc(c.id)}">
+      <span class="rank">${i + 1}</span>
+      <img src="${esc(c.image)}" alt="" loading="lazy" data-letter="${esc((c.symbol || '?').slice(0, 1).toUpperCase())}" data-color="${v.color}">
+      <span class="mkt-main"><span class="tname">${esc(c.name)}</span><span class="tsym">${esc(c.symbol.toUpperCase())} · ${fmtPrice(c.current_price)}</span></span>
+      <span class="mkt-right">${big}<span class="mkt-small">${small}</span></span>
+    </button>`;
+  }).join('');
+  list.querySelectorAll('.mkt-row').forEach(el =>
+    el.addEventListener('click', () => showResult(state.index.get(el.dataset.id), { scroll: true })));
 }
 
 /* ---------------- Social Pulse ----------------
@@ -172,9 +220,16 @@ async function dexSocialFallback(coin) {
     }
     const site = (pair.info.websites || [])[0];
     if (site && site.url) soc.website = site.url;
-    if (!hasSocialData(soc)) return;
+    // The pair's baseToken address IS the token's mint — a verified
+    // source for the CA row on tokens the snapshot never enriched.
+    if (!coin.mint && pair.baseToken && MINT_RE.test(String(pair.baseToken.address || ''))) {
+      coin.mint = String(pair.baseToken.address);
+    }
+    if (!hasSocialData(soc) && !coin.mint) return;
     coin.social = soc;
     if (state.current === coin) {
+      const caSlot = document.getElementById('ca-slot');
+      if (caSlot && coin.mint) { caSlot.innerHTML = caHTML(coin); wireCaRow(); }
       const box = document.getElementById('social-pulse');
       if (box) box.innerHTML = socialPulseHTML(coin);
       // The X share href is baked at render time — refresh it so the
@@ -183,6 +238,49 @@ async function dexSocialFallback(coin) {
       if (link) link.href = xIntentUrl(coin);
     }
   } catch (e) { /* best-effort only */ }
+}
+
+/* ---------------- Contract address (CA) ----------------
+ * The mint comes only from verified data: the snapshot's CoinGecko
+ * `platforms.solana` value (validated base58 by the fetcher) or, for
+ * live-searched tokens, the DexScreener pair's baseToken address.
+ * No mint on record → no CA row at all; an address is never guessed.
+ * The Jupiter link is a plain outbound deep link (SOL → token prefilled
+ * on jup.ag) — this app never connects a wallet or handles a trade. */
+const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+function caHTML(coin) {
+  if (!coin.mint) return '';
+  const short = coin.mint.slice(0, 6) + '…' + coin.mint.slice(-4);
+  return `<div class="ca-row">
+    <span class="ca-label">CA</span>
+    <code class="ca-addr" title="${esc(coin.mint)}">${esc(short)}</code>
+    <button id="copy-ca" class="ca-copy" type="button" data-mint="${esc(coin.mint)}">📋 Copy CA</button>
+    <a class="ca-buy" href="https://jup.ag/swap/SOL-${esc(coin.mint)}" target="_blank" rel="noopener">Buy on Jupiter ↗</a>
+  </div>`;
+}
+function wireCaRow() {
+  const btn = document.getElementById('copy-ca');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    const mint = btn.dataset.mint;
+    let ok = false;
+    try { await navigator.clipboard.writeText(mint); ok = true; } catch (e) { /* fall back below */ }
+    if (!ok) {
+      const ta = document.createElement('textarea');
+      ta.value = mint; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.remove();
+    }
+    if (ok) {
+      const old = btn.textContent;
+      btn.textContent = '✅ Copied';
+      toast('✅ Contract address copied');
+      setTimeout(() => { btn.textContent = old; }, 1600);
+    } else {
+      toast('😕 Copy failed — the full address is in the card tooltip.');
+    }
+  });
 }
 
 /* ---------------- Result card ---------------- */
@@ -205,6 +303,7 @@ function showResult(coin, opts = {}) {
       <div><div class="name">${esc(coin.name)}</div>
       <div class="meta">${esc(coin.symbol.toUpperCase())} · ${fmtPrice(coin.current_price)} · ${pct(coin.price_change_percentage_24h)} today</div></div>
     </div>
+    <div id="ca-slot">${caHTML(coin)}</div>
     <div class="gauge-wrap">
       <svg class="gauge" viewBox="0 0 200 200" role="img" aria-label="Survival Score ${s.total} out of 100">
         <circle class="track" cx="100" cy="100" r="84" fill="none" stroke-width="17"/>
@@ -225,6 +324,10 @@ function showResult(coin, opts = {}) {
       <button id="save-card" class="save-card" type="button">🖼️ Save card image</button>
       <p class="hint">Tip: attach the saved card image to your post for more reach.</p>
     </div>
+    <div class="card-preview" id="card-preview" hidden>
+      <div id="card-slot"></div>
+      <p class="hint">👆 This is your share card — tap it to save the image.</p>
+    </div>
   </div>`;
   $('#result').hidden = false;
   // Animate the gauge count-up.
@@ -239,6 +342,8 @@ function showResult(coin, opts = {}) {
   })(t0);
   $('#share-x').href = xIntentUrl(coin);
   $('#save-card').addEventListener('click', saveCardImage);
+  wireCaRow();
+  renderCardPreview(coin);
   if (coin.social === undefined && opts.live) dexSocialFallback(coin);
   if (opts.scroll) $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -311,9 +416,12 @@ function truncate(t, n) { return t.length > n ? t.slice(0, n - 1) + '…' : t; }
 function loadImage(src) {
   return new Promise((res, rej) => {
     const img = new Image();
+    // A hung logo request must not stall the card (or its preview)
+    // forever — after 4s, fall back to the letter badge.
+    const t = setTimeout(() => rej(new Error('logo load timeout')), 4000);
     img.crossOrigin = 'anonymous';
-    img.onload = () => res(img);
-    img.onerror = rej;
+    img.onload = () => { clearTimeout(t); res(img); };
+    img.onerror = e => { clearTimeout(t); rej(e); };
     img.src = src;
   });
 }
@@ -323,6 +431,26 @@ function loadImage(src) {
  * attach images, so the PNG card is a separate, secondary download. */
 function xIntentUrl(coin) {
   return 'https://x.com/intent/post?text=' + encodeURIComponent(shareText(coin));
+}
+
+/* Inline preview of the share card, rendered from the same canvas the
+ * save button downloads — what you see is exactly what you share.
+ * Tapping the preview saves the image (same action as the button). */
+async function renderCardPreview(coin) {
+  const wrap = document.getElementById('card-preview');
+  const slot = document.getElementById('card-slot');
+  if (!wrap || !slot) return;
+  try {
+    const cv = await drawShareCard(coin);
+    if (state.current !== coin) return; // a newer check already replaced it
+    cv.className = 'card-canvas';
+    cv.setAttribute('role', 'img');
+    cv.setAttribute('aria-label', `Share card preview for ${coin.name}`);
+    cv.addEventListener('click', saveCardImage);
+    slot.innerHTML = '';
+    slot.appendChild(cv);
+    wrap.hidden = false;
+  } catch (e) { wrap.hidden = true; }
 }
 
 async function saveCardImage() {
@@ -476,5 +604,14 @@ $('#search').addEventListener('input', e => {
 $('#search').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); searchAndShow(e.target.value); } });
 $('#go').addEventListener('click', () => searchAndShow($('#search').value));
 document.addEventListener('click', e => { if (!e.target.closest('.search-wrap')) $('#suggest').hidden = true; });
+document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => {
+  state.tab = btn.dataset.tab;
+  document.querySelectorAll('.tab').forEach(b => {
+    const on = b === btn;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  renderMarkets();
+}));
 initTheme();
 boot();

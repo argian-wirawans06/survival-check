@@ -138,12 +138,24 @@ const targets = PRO ? ordered : ordered.slice(0, 60);
 console.log(`social enrichment: ${targets.length} of ${ordered.length} tokens (${PRO ? 'Pro' : 'keyless top-60'})`);
 
 const socialById = new Map();
+const mintById = new Map();
+// Solana mint = base58, 32–44 chars. Anything else is not an address
+// we are willing to show — the UI hides the CA row when mint is null.
+const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+function solanaMint(detail) {
+  const p = (detail.platforms && detail.platforms.solana) || '';
+  if (MINT_RE.test(String(p).trim())) return String(p).trim();
+  const ca = String(detail.contract_address || '').trim();
+  if (detail.asset_platform_id === 'solana' && MINT_RE.test(ca)) return ca;
+  return null;
+}
 let failStreak = 0;
 for (const coin of targets) {
   const social = { xHandle: null, xFollowers: null, telegramHandle: null, website: null, websiteAlive: null, trend: null };
   const r = await get(`/coins/${encodeURIComponent(coin.id)}?tickers=false&market_data=false&community_data=true&developer_data=false&sparkline=false`, 1);
   if (r.ok && r.data) {
     failStreak = 0;
+    mintById.set(coin.id, solanaMint(r.data));
     const links = r.data.links || {};
     social.xHandle = String(links.twitter_screen_name || '').trim() || null;
     social.telegramHandle = String(links.telegram_channel_identifier || '').trim() || null;
@@ -191,14 +203,17 @@ for (const [id, s] of socialById) {
 }
 writeFileSync(histPath, JSON.stringify(history, null, 2));
 
-// Attach social blocks to every coin record in the snapshot.
-let withX = 0, withAny = 0;
+// Attach social blocks + Solana mint addresses to every coin record.
+let withX = 0, withAny = 0, withMint = 0;
 for (const [, s] of socialById) { if (s.xHandle) withX++; if (s.xHandle || s.telegramHandle || s.website) withAny++; }
+for (const [, m] of mintById) { if (m) withMint++; }
 for (const listName of Object.keys(snapshot.data)) {
   for (const c of snapshot.data[listName] || []) {
     if (c && socialById.has(c.id)) c.social = socialById.get(c.id);
+    if (c && mintById.has(c.id)) c.mint = mintById.get(c.id);
   }
 }
+console.log(`mint enrichment done: ${withMint} tokens with a Solana mint address`);
 snapshot.social = { enriched: socialById.size, withX, withAny, totalTokens: ordered.length, at: nowIso };
 console.log(`social enrichment done: ${socialById.size} enriched, ${withX} with X handle, ${withAny} with any social data`);
 
