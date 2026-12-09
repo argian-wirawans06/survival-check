@@ -10,7 +10,10 @@ two-line row layout (name + symbol on line 1, amber age label under
 the name), and the Watchlist
 (localStorage favorites: star from card/rows, persistence across
 reload, score-delta math against seeded entries, stale-token rows,
-the 50-entry cap, and the empty state).
+the 50-entry cap, and the empty state), and the page layout (one
+shared 920px width for every section — no Explore breakout — and
+survivor-card stars pinned to the top-right corner, never touching
+the rank).
 Screenshots land in shots/. Run with the demo-video venv python:
   ~/workspace/long-tail-analytics/demo-video/work/venv/bin/python scripts/verify.py
 Assumes the site is being served at http://localhost:4174.
@@ -150,6 +153,30 @@ with sync_playwright() as pw:
     page.wait_for_selector(".top-card", timeout=20000)
     cards = page.locator(".top-card").count()
     check("desktop: top-10 survivors rendered", cards == 10, f"{cards} cards")
+    # Survivor-card stars are pinned to the card's top-right corner,
+    # out of flow — they must never touch the rank at the top-left
+    # (the old in-flow star could be shoved off the card's right edge
+    # by a long name and land on the neighbouring card's rank).
+    star_geo = page.evaluate("""() => [...document.querySelectorAll('.top-card')].map(c => {
+      const card = c.getBoundingClientRect();
+      const rank = c.querySelector('.rank').getBoundingClientRect();
+      const star = c.querySelector('.fav-star').getBoundingClientRect();
+      const pill = c.querySelector('.pill').getBoundingClientRect();
+      const hit = (a, b) => !(a.right <= b.left || a.left >= b.right ||
+                              a.bottom <= b.top || a.top >= b.bottom);
+      return { rankHit: hit(star, rank), pillHit: hit(star, pill),
+               inside: star.left >= card.left - 0.5 && star.right <= card.right + 0.5 &&
+                       star.top >= card.top - 0.5 && star.bottom <= card.bottom + 0.5,
+               corner: Math.abs(star.right - card.right) <= 24 &&
+                       Math.abs(star.top - card.top) <= 16 };
+    })""")
+    check("top: survivor stars never overlap the rank",
+          len(star_geo) == 10 and not any(g["rankHit"] for g in star_geo),
+          f"{sum(g['rankHit'] for g in star_geo)} overlaps")
+    check("top: survivor stars stay inside their card, clear of the pill",
+          all(g["inside"] and not g["pillHit"] for g in star_geo))
+    check("top: survivor stars sit in the top-right corner",
+          all(g["corner"] for g in star_geo))
     status = page.locator("#status").inner_text()
     check("desktop: status line shows CoinGecko data", "CoinGecko" in status, status[:80])
     check("watchlist: section present on the homepage", page.locator("#watchlist").count() == 1)
@@ -292,7 +319,7 @@ with sync_playwright() as pw:
           nvis >= 15, f"{nvis}/{len(vis)} fully visible")
     list_w = page.evaluate(
         "document.querySelector('.mkt-list').getBoundingClientRect().width")
-    check("markets: desktop list breaks out of the 620px column so names fit",
+    check("markets: desktop list spans the full shared column so names fit",
           list_w > 700, f"list width {list_w:.0f}px")
     # Star from a New row (watchlist integration), then undo it — the
     # dedicated watchlist block below starts from an empty store.
@@ -349,6 +376,31 @@ with sync_playwright() as pw:
     check("desktop: gauge animated to final score", num.strip() not in ("", "0"), f"gauge={num}")
     signals = page.locator(".signal").count()
     check("desktop: 5 plain-language signals", signals == 5, f"{signals} signals")
+
+    # Page layout: ONE shared width top to bottom. The outer boxes
+    # (hero / main / footer) must be identical, and every section's
+    # content block (search box, result, watchlist, survivors,
+    # Explore, how) must share the same left edge and width — the
+    # Explore section no longer breaks out wider than the rest.
+    align = page.evaluate("""() => {
+      const box = s => { const r = document.querySelector(s).getBoundingClientRect();
+        return { x: r.x, w: r.width }; };
+      return { outer: { hero: box('.hero'), main: box('main'), footer: box('footer') },
+               inner: { search: box('.search-box'), result: box('#result'),
+                        watch: box('#watchlist'), top: box('section.top'),
+                        markets: box('.markets'), how: box('.how') } };
+    }""")
+    def _same(boxes):
+        xs = [b["x"] for b in boxes.values()]
+        ws = [b["w"] for b in boxes.values()]
+        return max(xs) - min(xs) <= 1.5 and max(ws) - min(ws) <= 1.5
+    check("layout: hero/main/footer share one outer width and left edge",
+          _same(align["outer"]),
+          " · ".join(f"{k} x={v['x']:.0f} w={v['w']:.0f}" for k, v in align["outer"].items()))
+    check("layout: every section's content aligns (no Explore breakout)",
+          _same(align["inner"]),
+          " · ".join(f"{k} x={v['x']:.0f} w={v['w']:.0f}" for k, v in align["inner"].items()))
+    page.screenshot(path=os.path.join(SHOTS, "home-fullpage-desktop.png"), full_page=True)
 
     # Price chart: OHLC is route-mocked with fixture candles (no egress
     # to api.coingecko.com from this sandbox). 24H fixture = 48 candles.

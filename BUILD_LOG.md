@@ -1,5 +1,44 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-09 — One page width (920px) + survivor-star corner fix
+
+Ren screenshotted the live homepage: the 🆕 New rows were perfect,
+but the page didn't line up — the top sections sat in the 620px
+column while Explore broke out to 1060px ("atas dan bawah gak pas").
+His call: widen the top, narrow the bottom, one width throughout.
+
+- **Single shared width: 920px** for `.hero`, `main` and `footer`
+  (was 620px), and the Explore-only breakout rule is **deleted** —
+  Explore is a normal section again. 920px is the middle ground:
+  content box 884px, so two-column survivor cards and market rows
+  get ~437px each (names still fit — the New tab's ≤20-char names
+  stay un-ellipsized), while the result card, gauge (still a fixed
+  centred 230px) and text lines don't stretch to the old 1060px.
+  Mobile (<640px) is untouched. The watchlist empty-state box now
+  spans the full grid width too, instead of one column.
+- **Survivor-card star overlap — root cause found.** The star was
+  the last in-flow flex item; the name block had no `min-width: 0`,
+  so a long name's min-content width overflowed the card and shoved
+  the star ~13px past the card's right edge — onto the *next* card's
+  rank (exactly the cards beside the longest names in Ren's shot).
+  Fix, belt and braces: the name block (`.tmain`) now has
+  `flex: 1; min-width: 0` so nothing can overflow, **and** the star
+  leaves the flow — pinned absolute to the card's **top-right
+  corner**, with a 24px right margin on the pill reserving its strip
+  so the pill's box never runs underneath it. Click handling and
+  watchlist sync unchanged.
+- **Verification:** `scripts/verify.py` grew 5 checks — hero/main/
+  footer share one outer box; search box, result, watchlist,
+  survivors, Explore and "how" share one left edge + width (≤1.5px
+  tolerance, measured at 1280px); survivor stars never intersect
+  the rank, stay inside their card, clear the pill, and sit in the
+  top-right corner. The old "breaks out of the 620px column" check
+  became "spans the full shared column". **132/132 default, 140/140
+  dark, 140/140 light — zero JS errors.** New full-page screenshot:
+  `shots/home-fullpage-desktop.png` (visually inspected — every
+  section edge-aligned, stars in corners, "Not in Employment,
+  Education, or Training" down to three comfortable lines).
+
 ## 2026-12-09 — Market-row layout fix: readable names, amber age under the name
 
 Ren screenshotted the 🆕 New tab on desktop: token names were cut to

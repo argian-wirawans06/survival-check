@@ -57,9 +57,10 @@ not whole-market lists): **Top 100** by market cap, **🆕 New**,
 each). Every row shows the token's price, its Survival Score, and —
 on the mover tabs — its 24h change with an explicit "24h" label.
 Rows are **two-line**: the token name (given the full flexible width)
-and symbol on the first line, the secondary info on the second. On
-wide screens the section also **breaks out of the app's 620px column**
-(up to 1060px), so names stay readable in the two-column grid instead
+and symbol on the first line, the secondary info on the second. The
+whole page shares **one 920px width** on wide screens — hero, result
+card, watchlist, survivors and Explore all line up edge to edge — and
+at ~437px per row in the two-column grid, names stay readable instead
 of ellipsizing to a character or two. Tapping any row runs that
 token's check. The lists are **paginated —
 20 tokens per page** with pill **Back / Next** buttons and a "Page 1

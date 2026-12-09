@@ -96,7 +96,14 @@ a { color: var(--violet); }
 .theme-toggle:active { transform: scale(.94); }
 
 /* ---------- Hero / search ---------- */
-.hero { padding: 28px 18px 8px; text-align: center; max-width: 620px; margin: 0 auto; }
+/* One shared page width for every section — hero, main, footer — so
+ * the whole page's edges line up top to bottom. 920px is the middle
+ * ground between the old 620px reading column (two-column cards/rows
+ * starved to ~290px, names squeezed) and the 1060px Explore breakout
+ * (result card and text lines stretched too far): at 920 the content
+ * box is 884px, so two-column cards/rows get ~437px each — names fit,
+ * and the gauge/chart/text stay comfortable. */
+.hero { padding: 28px 18px 8px; text-align: center; max-width: 920px; margin: 0 auto; }
 .brand { font-weight: 800; font-size: 1.05rem; letter-spacing: .02em; color: var(--violet); display: flex; align-items: center; justify-content: center; gap: .4rem; }
 .brand-mark { font-size: 1.5rem; }
 .hero h1 { font-size: clamp(1.65rem, 6.2vw, 2.5rem); line-height: 1.12; margin: .55em 0 .3em; font-weight: 900; }
@@ -140,7 +147,7 @@ a { color: var(--violet); }
 .status { color: var(--muted); font-size: .86rem; margin: 12px 0 0; min-height: 1.2em; }
 
 /* ---------- Layout ---------- */
-main { max-width: 620px; margin: 0 auto; padding: 10px 18px 8px; }
+main { max-width: 920px; margin: 0 auto; padding: 10px 18px 8px; }
 section { margin: 26px 0; }
 h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 .sub { color: var(--muted); margin: 0 0 14px; font-size: .95rem; }
@@ -262,6 +269,10 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 /* ---------- Watchlist ---------- */
 .watch-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .watch-empty {
+  /* Span the whole watchlist grid — as a lone grid item it would
+   * otherwise sit in just the first column and break the page's
+   * aligned edges. */
+  grid-column: 1 / -1;
   margin: 0; text-align: center; color: var(--muted); font-weight: 600;
   background: var(--card); border: 2px dashed var(--line); border-radius: 16px;
   padding: 18px 14px;
@@ -304,6 +315,7 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 /* ---------- Top survivors ---------- */
 .top-list { display: grid; gap: 10px; }
 .top-card {
+  position: relative;
   display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
   background: var(--card); border: 2px solid var(--line-card); border-radius: 18px;
   padding: 12px 14px; cursor: pointer; box-shadow: var(--shadow-soft);
@@ -312,9 +324,24 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 .top-card:active { transform: scale(.99); }
 .top-card .rank { font-weight: 900; color: var(--muted); width: 1.6em; text-align: center; flex: none; }
 .top-card img { width: 36px; height: 36px; border-radius: 50%; background: var(--img-bg); flex: none; }
+/* The name block must be allowed to shrink (min-width: 0) and wrap —
+ * without that, a long name's min-content width overflows the card
+ * and shoves the last flex item (the star) off the card's right edge,
+ * where it lands on the neighbouring card's rank. */
+.top-card .tmain { flex: 1; min-width: 0; }
 .top-card .tname { font-weight: 800; line-height: 1.2; }
+/* Belt and braces: on survivor cards the star leaves the flow entirely
+ * and pins to the card's top-right corner, so it can never sit on the
+ * rank (top-left) or be pushed around by long names again. Its click
+ * handler and watchlist sync are unchanged. */
+.top-card .fav-star {
+  position: absolute; top: 4px; right: 6px; z-index: 1;
+  font-size: 1.15rem; padding: 3px;
+}
 .top-card .tsym { color: var(--muted); font-weight: 700; font-size: .8rem; }
-.top-card .pill { margin-left: auto; flex: none; text-align: center; }
+/* margin-right reserves the corner strip for the pinned star, so the
+ * pill's box never runs underneath it. */
+.top-card .pill { margin-left: auto; margin-right: 24px; flex: none; text-align: center; }
 .top-card .pill .score { display: block; font-size: 1.25rem; font-weight: 900; line-height: 1; }
 .top-card .pill .vlabel { font-size: .72rem; font-weight: 800; }
 
@@ -372,7 +399,7 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 /* ---------- How / footer ---------- */
 .how p { color: var(--muted); font-size: .97rem; }
 .how b { color: var(--ink); }
-footer { max-width: 620px; margin: 0 auto; padding: 6px 18px 34px; text-align: center; color: var(--muted); font-size: .9rem; }
+footer { max-width: 920px; margin: 0 auto; padding: 6px 18px 34px; text-align: center; color: var(--muted); font-size: .9rem; }
 footer .fineprint { font-size: .8rem; }
 
 @media (min-width: 640px) {
@@ -380,10 +407,9 @@ footer .fineprint { font-size: .8rem; }
   .top-list { grid-template-columns: 1fr 1fr; }
   .watch-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mkt-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* Markets breakout: inside the shared 620px column the two-column
-     rows shrink to ~288px and token names ellipsize to 1–2 chars, so
-     on wide screens the section widens toward 1060px (rows ≈ 520px),
-     centered on the column. Narrow screens keep the single column. */
-  .markets { position: relative; left: 50%; transform: translateX(-50%); width: min(1060px, calc(100vw - 36px)); }
+  /* No section breaks out any more: Explore used to widen to 1060px
+     while everything else sat in the 620px column, so the page edges
+     didn't line up. All sections now share the single 920px page
+     width (see .hero), and at ~437px per row the names still fit. */
   .gauge { width: 230px; height: 230px; }
 }

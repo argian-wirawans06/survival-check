@@ -48,7 +48,7 @@ function renderTop() {
     return `<button type="button" class="top-card" data-id="${esc(c.id)}">
       <span class="rank">${i + 1}</span>
       <img src="${esc(c.image)}" alt="" loading="lazy" data-letter="${esc((c.symbol || '?').slice(0, 1).toUpperCase())}" data-color="${v.color}">
-      <span><span class="tname">${esc(c.name)}</span><br><span class="tsym">${esc(c.symbol.toUpperCase())} · ${fmt$(c.market_cap)}</span></span>
+      <span class="tmain"><span class="tname">${esc(c.name)}</span><br><span class="tsym">${esc(c.symbol.toUpperCase())} · ${fmt$(c.market_cap)}</span></span>
       <span class="pill"><span class="score" style="color:${v.color}">${c._score.total}</span><span class="vlabel" style="color:${v.color}">${v.emoji} ${v.label}</span></span>
       ${starHTML(c.id)}
     </button>`;
