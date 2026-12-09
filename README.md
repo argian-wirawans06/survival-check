@@ -56,7 +56,12 @@ not whole-market lists): **Top 100** by market cap, **🆕 New**,
 **🚀 Gainers** and **📉 Losers** (biggest 24h price moves, top 15
 each). Every row shows the token's price, its Survival Score, and —
 on the mover tabs — its 24h change with an explicit "24h" label.
-Tapping any row runs that token's check. The lists are **paginated —
+Rows are **two-line**: the token name (given the full flexible width)
+and symbol on the first line, the secondary info on the second. On
+wide screens the section also **breaks out of the app's 620px column**
+(up to 1060px), so names stay readable in the two-column grid instead
+of ellipsizing to a character or two. Tapping any row runs that
+token's check. The lists are **paginated —
 20 tokens per page** with pill **Back / Next** buttons and a "Page 1
 of 5" indicator (ranks stay global across pages); the 15-row mover
 tabs fit on a single page, so the pager hides itself there. The list
@@ -65,7 +70,8 @@ stays on your page when you scroll back to it after opening a check.
 The **🆕 New** tab lists the youngest tokens in the tracked set —
 tokens with **≤30 days on the market**, youngest first (if fewer than
 10 ever qualify, it falls back to the 20 youngest). Each row carries
-a 🆕 NEW badge and an age label ("3d on market"). One honesty note,
+a 🆕 NEW badge and an age label ("3d on market") on its second line,
+the age in **amber/yellow** directly under the name. One honesty note,
 also printed in the tab's own sub-label: CoinGecko's markets data has
 no launch date, so "age" here is **days since the token's all-time
 low** (`atl_date`) — the exact same track-record basis the Survival

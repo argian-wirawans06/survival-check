@@ -1,5 +1,41 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-09 — Market-row layout fix: readable names, amber age under the name
+
+Ren screenshotted the 🆕 New tab on desktop: token names were cut to
+1–2 characters ("V…", "P…"). Two causes stacked: the age label sat in
+the row's right block as the big figure, and — the deeper one — the
+market list renders two-column inside the app's shared 620px column,
+so each row was only ~288px wide and the name's flex column got ~89px.
+
+- **Row restructure (shared market-row markup, all four tabs).** The
+  main block is now explicitly two lines: line 1 = token **name**
+  (flexible width, ellipsis only for genuinely long names) + symbol
+  pinned beside it; line 2 = the tab's secondary info — the price on
+  Top 100 / Gainers / Losers (their symbol moved up to line 1), and
+  on the New tab the **🆕 NEW badge + age label in amber/yellow**
+  ("3d on market", Ren's exact ask) directly under the name. The New
+  tab's right block shrinks to just the score; scores stay
+  right-aligned and the star stays at the right edge (stop-propagation
+  + watchlist sync untouched).
+- **Desktop breakout.** Inside `@media (min-width: 640px)` the
+  markets section now widens toward 1060px (centered on the column),
+  so two-column rows are ~526px and names get ~327px — page 1 of the
+  New tab now renders **20/20 names in full**, including the 29-char
+  "Central African Republic Meme". Mobile (single column) unchanged.
+  New theme variable `--amber` (#d97706 light / #fbbf24 dark) drives
+  the age label; the badge keeps its violet.
+- **Verification:** `scripts/verify.py` grew 8 checks — New-row line
+  geometry (symbol on the name's line, age strictly below it, badge
+  beside the age), the age label's computed color equals the theme's
+  amber, no ellipsizing for names ≤20 chars on desktop (≤12 on
+  mobile), ≥15/20 page-1 names fully visible (actual: 20/20), and the
+  desktop list width breaking out >700px; `row_age` now reads the
+  relocated `.age-label`. **127/127 default, 135/135 dark, 135/135
+  light — zero JS errors.** New screenshot:
+  `shots/new-tab-desktop.png` (visually inspected — full names, amber
+  ages, dark theme matching Ren's screenshot).
+
 ## 2026-12-09 — ⭐ Watchlist + 🆕 New Listings tab (Ren's picks)
 
 Two more of Ren's requests in one cycle:

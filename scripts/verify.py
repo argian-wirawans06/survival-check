@@ -5,7 +5,9 @@ Covers: home render (desktop + 390px mobile), search for a real token
 (ZEREBRO) via suggestions, top-10 card tap, share-card PNG generation,
 the canvas price chart (OHLC route-mocked with fixture candles — the
 sandbox's headless Chrome cannot reach api.coingecko.com), the chart
-failure path, market-list pagination (20 rows/page), and the Watchlist
+failure path, market-list pagination (20 rows/page), the New-tab
+two-line row layout (name + symbol on line 1, amber age label under
+the name), and the Watchlist
 (localStorage favorites: star from card/rows, persistence across
 reload, score-delta math against seeded entries, stale-token rows,
 the 50-entry cap, and the empty state).
@@ -225,7 +227,7 @@ with sync_playwright() as pw:
     page.click('.tab[data-tab="new"]')
     page.wait_for_timeout(400)
     def row_age(i):
-        t = page.locator(".mkt-row .mkt-big").nth(i).inner_text().strip()
+        t = page.locator(".mkt-row .age-label").nth(i).inner_text().strip()
         return 0 if t == "today" else int(t.split("d on market")[0])
     nrows = page.locator(".mkt-row").count()
     check("markets: New tab renders its first page of 20 rows", nrows == 20, f"{nrows} rows")
@@ -253,6 +255,45 @@ with sync_playwright() as pw:
     for _ in range(total_pages - 1):
         page.click("#mkt-prev")
         page.wait_for_timeout(250)
+    # Two-line row layout (Ren's fix): line 1 = name + symbol with the
+    # name given the flexible width; line 2 = 🆕 badge + the age label
+    # in amber, directly under the name — the age no longer sits in the
+    # right block squeezing names down to 1–2 characters.
+    lay = page.evaluate("""() => {
+      const row = document.querySelector('.mkt-row');
+      const name = row.querySelector('.mkt-line1 .tname');
+      const sym = row.querySelector('.mkt-line1 .tsym');
+      const badge = row.querySelector('.mkt-sub .new-badge');
+      const age = row.querySelector('.mkt-sub .age-label');
+      const nr = name.getBoundingClientRect(), sr = sym.getBoundingClientRect();
+      const br = badge.getBoundingClientRect(), ar = age.getBoundingClientRect();
+      return { sym: sym.textContent.trim(),
+               sameLine: Math.abs(sr.top - nr.top) <= 6,
+               ageBelow: ar.top > nr.top + 4,
+               badgeBesideAge: Math.abs(br.top - ar.top) <= 4,
+               ageColor: getComputedStyle(age).color,
+               theme: document.documentElement.dataset.theme };
+    }""")
+    check("markets: New row line 1 carries name + symbol on one line",
+          bool(lay["sym"]) and lay["sameLine"], f"sym={lay['sym']}")
+    check("markets: New age label sits on line 2 under the name, badge beside it",
+          lay["ageBelow"] and lay["badgeBesideAge"])
+    want_age = "rgb(251, 191, 36)" if lay["theme"] == "dark" else "rgb(217, 119, 6)"
+    check("markets: New age label is yellow/amber for the theme",
+          lay["ageColor"] == want_age, f"{lay['ageColor']} (theme={lay['theme']})")
+    vis = page.evaluate("""() => [...document.querySelectorAll('.mkt-row .tname')]
+      .map(el => ({ name: el.textContent.trim(),
+                    cut: el.scrollWidth > el.clientWidth + 1 }))""")
+    normal_cut = [v["name"] for v in vis if v["cut"] and len(v["name"]) <= 20]
+    check("markets: New names of normal length (≤20 chars) are not ellipsized",
+          not normal_cut, f"cut: {normal_cut}")
+    nvis = sum(1 for v in vis if not v["cut"])
+    check("markets: most New page-1 names render in full",
+          nvis >= 15, f"{nvis}/{len(vis)} fully visible")
+    list_w = page.evaluate(
+        "document.querySelector('.mkt-list').getBoundingClientRect().width")
+    check("markets: desktop list breaks out of the 620px column so names fit",
+          list_w > 700, f"list width {list_w:.0f}px")
     # Star from a New row (watchlist integration), then undo it — the
     # dedicated watchlist block below starts from an empty store.
     nfirst = page.locator(".mkt-row").first
@@ -798,6 +839,23 @@ with sync_playwright() as pw:
           and "🆕 NEW" in mob.locator(".mkt-row").first.inner_text())
     mo3 = mob.evaluate("document.documentElement.scrollWidth <= 390")
     check("mobile: no overflow with the New tab at 390px", mo3)
+    mlay = mob.evaluate("""() => {
+      const row = document.querySelector('.mkt-row');
+      const name = row.querySelector('.mkt-line1 .tname');
+      const age = row.querySelector('.mkt-sub .age-label');
+      const cut = [...document.querySelectorAll('.mkt-row .tname')]
+        .filter(el => el.textContent.trim().length <= 12
+          && el.scrollWidth > el.clientWidth + 1)
+        .map(el => el.textContent.trim());
+      return { ageBelow: age.getBoundingClientRect().top
+                 > name.getBoundingClientRect().top + 4,
+               ageColor: getComputedStyle(age).color, cut };
+    }""")
+    check("mobile: New age label sits under the name in amber",
+          mlay["ageBelow"] and mlay["ageColor"] in ("rgb(217, 119, 6)", "rgb(251, 191, 36)"),
+          mlay["ageColor"])
+    check("mobile: short New names (≤12 chars) are not ellipsized",
+          not mlay["cut"], f"cut: {mlay['cut']}")
     mob.click('.tab[data-tab="top100"]')
     mob.wait_for_timeout(300)
     mob.fill("#search", "moodeng")

@@ -118,19 +118,27 @@ function renderMarkets() {
   list.innerHTML = pageRows.map((c, i) => {
     const v = S.VERDICTS[c._score.verdict];
     const chg = c.price_change_percentage_24h;
+    // Two-line main block: line 1 is name + symbol (the name gets the
+    // full flexible width — the old layout put the tab's big figure in
+    // the right block and squeezed names to 1–2 characters on the New
+    // tab); line 2 carries the tab's secondary info. On the New tab
+    // that is the 🆕 badge + the age label in amber under the name, so
+    // the right block there shrinks to just the score.
     const big = state.tab === 'top100'
       ? `<span class="mkt-big">${fmt$(c.market_cap)}</span>`
       : state.tab === 'new'
-        ? `<span class="mkt-big">${ageLabel(c._score.ageDays)}</span>`
+        ? ''
         : `<span class="mkt-big ${chg >= 0 ? 'up' : 'down'}">${pct(chg)}</span>`;
     const small = state.tab === 'top100' || state.tab === 'new'
       ? `Score <b style="color:${v.color}">${c._score.total}</b>`
       : `24h · Score <b style="color:${v.color}">${c._score.total}</b>`;
-    const badge = state.tab === 'new' ? '<span class="new-badge">🆕 NEW</span> · ' : '';
+    const sub = state.tab === 'new'
+      ? `<span class="new-badge">🆕 NEW</span><span class="age-label">${ageLabel(c._score.ageDays)}</span>`
+      : fmtPrice(c.current_price);
     return `<button type="button" class="mkt-row" data-id="${esc(c.id)}">
       <span class="rank">${pageStart + i + 1}</span>
       <img src="${esc(c.image)}" alt="" loading="lazy" data-letter="${esc((c.symbol || '?').slice(0, 1).toUpperCase())}" data-color="${v.color}">
-      <span class="mkt-main"><span class="tname">${esc(c.name)}</span><span class="tsym">${badge}${esc(c.symbol.toUpperCase())} · ${fmtPrice(c.current_price)}</span></span>
+      <span class="mkt-main"><span class="mkt-line1"><span class="tname">${esc(c.name)}</span><span class="tsym">${esc(c.symbol.toUpperCase())}</span></span><span class="mkt-sub">${sub}</span></span>
       <span class="mkt-right">${big}<span class="mkt-small">${small}</span></span>
       ${starHTML(c.id)}
     </button>`;
