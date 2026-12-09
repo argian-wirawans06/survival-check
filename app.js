@@ -14,7 +14,7 @@ const fmtPrice = n => n == null ? '—' : n >= 1 ? '$' + (+n).toFixed(2) : n >= 
 const pct = n => n == null ? '—' : (n >= 0 ? '+' : '') + (+n).toFixed(1) + '%';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-const state = { index: new Map(), pump: [], current: null, snapshotAt: null, tab: 'top100' };
+const state = { index: new Map(), pump: [], current: null, snapshotAt: null, tab: 'top100', mktPage: 1 };
 
 /* If a token logo can't load (offline, CDN hiccup), swap in a friendly
  * letter badge instead of a broken-image icon. Error events for <img>
@@ -62,6 +62,7 @@ function renderTop() {
  * by market cap; Gainers/Losers rank by 24h price change and show the
  * top 15 movers. Every row carries the token's Survival Score and taps
  * through to its check, exactly like a top-survivor card. */
+const MKT_PAGE_SIZE = 20;
 function renderMarkets() {
   const list = $('#mkt-list'); if (!list) return;
   const all = [...state.index.values()];
@@ -82,7 +83,17 @@ function renderMarkets() {
       : 'Biggest price drops in the last 24 hours among tracked Solana tokens. Tap one to check it.';
   }
   $('#markets-sub').textContent = sub;
-  list.innerHTML = rows.map((c, i) => {
+  // Pagination: 20 rows per page (the Top 100 runs to 5 pages; the
+  // 15-row mover tabs fit on one page and the pager hides itself).
+  // Ranks stay global across pages. The page lives in state, so the
+  // list is still on the same page when the user scrolls back to it
+  // after opening a token's check.
+  const totalPages = Math.max(1, Math.ceil(rows.length / MKT_PAGE_SIZE));
+  if (state.mktPage > totalPages) state.mktPage = totalPages;
+  if (state.mktPage < 1) state.mktPage = 1;
+  const pageStart = (state.mktPage - 1) * MKT_PAGE_SIZE;
+  const pageRows = rows.slice(pageStart, pageStart + MKT_PAGE_SIZE);
+  list.innerHTML = pageRows.map((c, i) => {
     const v = S.VERDICTS[c._score.verdict];
     const chg = c.price_change_percentage_24h;
     const big = state.tab === 'top100'
@@ -92,7 +103,7 @@ function renderMarkets() {
       ? `Score <b style="color:${v.color}">${c._score.total}</b>`
       : `24h · Score <b style="color:${v.color}">${c._score.total}</b>`;
     return `<button type="button" class="mkt-row" data-id="${esc(c.id)}">
-      <span class="rank">${i + 1}</span>
+      <span class="rank">${pageStart + i + 1}</span>
       <img src="${esc(c.image)}" alt="" loading="lazy" data-letter="${esc((c.symbol || '?').slice(0, 1).toUpperCase())}" data-color="${v.color}">
       <span class="mkt-main"><span class="tname">${esc(c.name)}</span><span class="tsym">${esc(c.symbol.toUpperCase())} · ${fmtPrice(c.current_price)}</span></span>
       <span class="mkt-right">${big}<span class="mkt-small">${small}</span></span>
@@ -100,6 +111,13 @@ function renderMarkets() {
   }).join('');
   list.querySelectorAll('.mkt-row').forEach(el =>
     el.addEventListener('click', () => showResult(state.index.get(el.dataset.id), { scroll: true })));
+  const pager = $('#mkt-pager');
+  if (pager) {
+    pager.hidden = totalPages <= 1;
+    $('#mkt-pageinfo').textContent = `Page ${state.mktPage} of ${totalPages}`;
+    $('#mkt-prev').disabled = state.mktPage <= 1;
+    $('#mkt-next').disabled = state.mktPage >= totalPages;
+  }
 }
 
 /* ---------------- Social Pulse ----------------
@@ -283,6 +301,136 @@ function wireCaRow() {
   });
 }
 
+/* ---------------- Price chart ----------------
+ * Hand-rolled canvas candlesticks (no libraries, no embeds) from
+ * CoinGecko's keyless OHLC endpoint, fetched on demand in the browser
+ * when a result renders: /coins/{id}/ohlc?vs_currency=usd&days=N.
+ * Ranges: 24H / 7D / 30D (the API returns 30-minute candles for 1d,
+ * 4-hour candles for 7d and 30d). Successful responses are cached per
+ * token+range for the session, so re-toggling a range never refetches.
+ * Any failure (429 included) degrades to a quiet "unavailable" note
+ * inside the chart box — the rest of the result card is untouched.
+ * Prices reuse fmtPrice, so tiny memecoin prices keep their decimals. */
+const chartCache = new Map();
+let chartSeq = 0;
+let chartView = null; // { coin, days, data } currently drawn — for resize/theme redraws
+
+function initChart(coin) {
+  const pills = document.querySelectorAll('#price-chart .range-pill');
+  pills.forEach(b => b.addEventListener('click', () => {
+    pills.forEach(x => x.classList.toggle('active', x === b));
+    loadChart(coin, +b.dataset.days);
+  }));
+  loadChart(coin, 1);
+}
+
+async function loadChart(coin, days) {
+  const seq = ++chartSeq;
+  const msg = document.getElementById('chart-msg');
+  const cv = document.getElementById('chart-canvas');
+  if (!msg || !cv) return;
+  const key = coin.id + ':' + days;
+  let data = chartCache.get(key);
+  if (!data) {
+    msg.hidden = false;
+    msg.textContent = 'Loading chart…';
+    try {
+      const r = await fetch(`${CFG.apiBase}/coins/${encodeURIComponent(coin.id)}/ohlc?vs_currency=usd&days=${days}`);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      data = await r.json();
+      if (!Array.isArray(data) || !data.length) throw new Error('empty OHLC');
+      chartCache.set(key, data);
+    } catch (e) {
+      if (seq !== chartSeq || state.current !== coin) return;
+      msg.hidden = false;
+      msg.textContent = '📉 Chart unavailable right now';
+      cv.removeAttribute('data-candles');
+      cv.removeAttribute('data-days');
+      chartView = null;
+      return;
+    }
+  }
+  if (seq !== chartSeq || state.current !== coin) return;
+  chartView = { coin, days, data };
+  drawChart(cv, data, days);
+  msg.hidden = true;
+}
+
+function cssVar(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return v || fallback;
+}
+
+function drawChart(cv, data, days) {
+  const stage = cv.parentElement;
+  const W = stage ? stage.clientWidth : 0;
+  const H = 180;
+  if (!W || !data.length) return;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  const x = cv.getContext('2d');
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const up = cssVar('--up', '#16a34a'), down = cssVar('--down', '#dc2626');
+  const muted = cssVar('--muted', '#5b6480'), grid = cssVar('--track', '#f1e9dc');
+  let hi = -Infinity, lo = Infinity;
+  for (const c of data) { if (c[2] > hi) hi = c[2]; if (c[3] < lo) lo = c[3]; }
+  if (!(hi > lo)) hi = lo + 1;
+  const padT = 16, padB = 16, padR = 68, padL = 6;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const yFor = p => padT + (hi - p) / (hi - lo) * plotH;
+  // Subtle gridlines at the quarters.
+  x.strokeStyle = grid; x.lineWidth = 1;
+  for (let i = 1; i <= 3; i++) {
+    const y = padT + plotH * i / 4;
+    x.beginPath(); x.moveTo(padL, y); x.lineTo(padL + plotW, y); x.stroke();
+  }
+  // Candles: wick line + body, green up / red down.
+  const slot = plotW / data.length;
+  const bodyW = Math.max(1, Math.floor(slot * 0.62));
+  for (let i = 0; i < data.length; i++) {
+    const c = data[i];
+    const o = c[1], h = c[2], l = c[3], cl = c[4];
+    const cx = padL + slot * (i + 0.5);
+    const col = cl >= o ? up : down;
+    x.strokeStyle = col; x.fillStyle = col; x.lineWidth = 1;
+    x.beginPath(); x.moveTo(cx, yFor(h)); x.lineTo(cx, yFor(l)); x.stroke();
+    const yO = yFor(o), yC = yFor(cl);
+    x.fillRect(cx - bodyW / 2, Math.min(yO, yC), bodyW, Math.max(1, Math.abs(yC - yO)));
+  }
+  // Range high / low labels (left, muted).
+  x.fillStyle = muted; x.font = '700 11px system-ui, sans-serif'; x.textAlign = 'left';
+  x.fillText(fmtPrice(hi), padL + 2, padT - 4);
+  x.fillText(fmtPrice(lo), padL + 2, padT + plotH + 12);
+  // Last price: dashed guide line + a filled tag on the right edge.
+  const last = data[data.length - 1];
+  const lastClose = last[4], lastCol = lastClose >= last[1] ? up : down;
+  const yLast = yFor(lastClose), yTag = Math.min(Math.max(yLast, 10), H - 10);
+  x.strokeStyle = lastCol; x.lineWidth = 1; x.setLineDash([4, 4]);
+  x.beginPath(); x.moveTo(padL, yLast); x.lineTo(padL + plotW, yLast); x.stroke();
+  x.setLineDash([]);
+  const label = fmtPrice(lastClose);
+  x.font = '800 11px system-ui, sans-serif';
+  const tw = x.measureText(label).width + 12;
+  x.fillStyle = lastCol;
+  roundRect(x, W - tw - 2, yTag - 9, tw, 18, 9); x.fill();
+  x.fillStyle = '#ffffff'; x.textAlign = 'center';
+  x.fillText(label, W - tw / 2 - 2, yTag + 4);
+  x.textAlign = 'left';
+  // Verification hooks: how many candles were drawn, for which range.
+  cv.dataset.candles = String(data.length);
+  cv.dataset.days = String(days);
+}
+
+let chartResizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(chartResizeTimer);
+  chartResizeTimer = setTimeout(() => {
+    const cv = document.getElementById('chart-canvas');
+    if (cv && chartView && state.current === chartView.coin) drawChart(cv, chartView.data, chartView.days);
+  }, 150);
+});
+
 /* ---------------- Result card ---------------- */
 
 const CIRC = 2 * Math.PI * 84;
@@ -317,6 +465,19 @@ function showResult(coin, opts = {}) {
     <div class="verdict" style="color:${v.color}">${v.emoji} ${v.label}</div>
     <p class="verdict-blurb">${v.blurb}</p>
     ${opts.live ? '<p class="live-note">🔴 Checked live just now from CoinGecko</p>' : ''}
+    <div class="chart" id="price-chart">
+      <div class="chart-head"><h3>📈 Price chart</h3>
+        <div class="chart-ranges" role="group" aria-label="Chart time range">
+          <button type="button" class="range-pill active" data-days="1">24H</button>
+          <button type="button" class="range-pill" data-days="7">7D</button>
+          <button type="button" class="range-pill" data-days="30">30D</button>
+        </div>
+      </div>
+      <div class="chart-stage">
+        <canvas id="chart-canvas" role="img" aria-label="Candlestick price chart"></canvas>
+        <p class="chart-msg" id="chart-msg">Loading chart…</p>
+      </div>
+    </div>
     <div class="why"><h3>Why this score?</h3>${rows}</div>
     <div id="social-pulse">${socialPulseHTML(coin)}</div>
     <div class="share">
@@ -345,6 +506,7 @@ function showResult(coin, opts = {}) {
   $('#share-x').addEventListener('click', shareToX);
   $('#save-card').addEventListener('click', saveCardImage);
   wireCaRow();
+  initChart(coin);
   renderCardPreview(coin);
   if (coin.social === undefined && opts.live) dexSocialFallback(coin);
   if (opts.scroll) $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -646,6 +808,10 @@ function initTheme() {
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem('sc-theme', next); } catch (e) { /* storage blocked */ }
     syncThemeToggle();
+    // The chart reads its colors from the theme variables at draw time —
+    // redraw it so a flip doesn't leave light-theme candles behind.
+    const cv = document.getElementById('chart-canvas');
+    if (cv && chartView && state.current === chartView.coin) drawChart(cv, chartView.data, chartView.days);
   });
   if (window.matchMedia) {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -696,6 +862,7 @@ $('#go').addEventListener('click', () => searchAndShow($('#search').value));
 document.addEventListener('click', e => { if (!e.target.closest('.search-wrap')) $('#suggest').hidden = true; });
 document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => {
   state.tab = btn.dataset.tab;
+  state.mktPage = 1; // a different list starts back on page 1
   document.querySelectorAll('.tab').forEach(b => {
     const on = b === btn;
     b.classList.toggle('active', on);
@@ -703,5 +870,13 @@ document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', (
   });
   renderMarkets();
 }));
+function mktPagerNav(dir) {
+  state.mktPage += dir; // renderMarkets clamps to the valid range
+  renderMarkets();
+  const sec = document.querySelector('.markets');
+  if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('#mkt-prev').addEventListener('click', () => { if (state.mktPage > 1) mktPagerNav(-1); });
+$('#mkt-next').addEventListener('click', () => mktPagerNav(1));
 initTheme();
 boot();

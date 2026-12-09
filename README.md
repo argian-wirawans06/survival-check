@@ -33,7 +33,27 @@ not whole-market lists): **Top 100** by market cap, **🚀 Gainers** and
 **📉 Losers** (biggest 24h price moves, top 15 each). Every row shows
 the token's price, its Survival Score, and — on the mover tabs — its
 24h change with an explicit "24h" label. Tapping any row runs that
-token's check.
+token's check. The lists are **paginated — 20 tokens per page** with
+pill **Back / Next** buttons and a "Page 1 of 5" indicator (ranks stay
+global across pages); the 15-row mover tabs fit on a single page, so
+the pager hides itself there. The list stays on your page when you
+scroll back to it after opening a check.
+
+## Price chart
+
+Every result card carries a **📈 Price chart** between the verdict and
+the "Why?" section, so people can judge the price action themselves:
+hand-rolled **canvas candlesticks** (green up / red down, with wicks,
+subtle gridlines, range high/low labels and a tagged last price) drawn
+from CoinGecko's keyless **OHLC endpoint**, fetched on demand in the
+browser when a check renders — no libraries, no third-party embeds,
+nothing added to the snapshot. **24H / 7D / 30D** pill toggles switch
+ranges (the API returns 30-minute candles for 1d, 4-hour for 7d/30d);
+successful responses are cached per token + range for the session, so
+re-toggling never refetches. If the API is busy or rate-limited, the
+chart box quietly says "Chart unavailable right now" and the rest of
+the card is untouched. The chart is data display only — the "scores
+are not financial advice" disclaimer stands as-is.
 
 ## Contract address + share-card preview
 
@@ -150,9 +170,9 @@ node scripts/serve.mjs            # http://localhost:4174
 
 ## Files
 
-- `index.html` / `styles.css` / `app.js` — the app (search, gauge, Why?,
-  Social Pulse, top-10 survivors, market lists, CA row, share card
-  generator + inline preview)
+- `index.html` / `styles.css` / `app.js` — the app (search, gauge,
+  canvas price chart, Why?, Social Pulse, top-10 survivors, paginated
+  market lists, CA row, share card generator + inline preview)
 - `scoring.js` — scoring engine + consumer explanation layer (Node + browser)
 - `config.js` — public config (`appUrl` = the live Cloudflare Pages URL)
 - `scripts/fetch-snapshot.mjs` (markets + Social Pulse + mint
@@ -171,8 +191,13 @@ against real data: home render, ZEREBRO search, gauge animation, all five
 explanations, the Social Pulse panel (real handle + verdict chip, the
 no-data state), the Share on X intent link (encoded token, verdict,
 score, app URL, and Socials line), the share-card PNG download, top-10
-tap, the market lists (Top 100 / Gainers / Losers), the CA row
+tap, the market lists (Top 100 / Gainers / Losers) with pagination
+(20 rows/page, Back/Next, indicator, disabled states, rank continuity),
+the price chart (OHLC route-mocked with fixture candles — the sandbox
+has no egress to api.coingecko.com — asserting drawn-candle counts per
+range, the range toggle's `days` parameter, cache hits, painted
+green/red pixels, and the aborted-request failure path), the CA row
 (truncated mint, Copy, Jupiter link, hidden when no mint), the
 share-card inline preview, and the 390px mobile layout in both
-themes. Latest run: **51/51 checks passed** (59/59 per theme run) —
+themes. Latest run: **80/80 checks passed** (88/88 per theme run) —
 see BUILD_LOG.md.

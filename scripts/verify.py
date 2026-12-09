@@ -2,7 +2,10 @@
 """Headless verification for Survival Check (Playwright + Chrome for Testing).
 
 Covers: home render (desktop + 390px mobile), search for a real token
-(ZEREBRO) via suggestions, top-10 card tap, and share-card PNG generation.
+(ZEREBRO) via suggestions, top-10 card tap, share-card PNG generation,
+the canvas price chart (OHLC route-mocked with fixture candles — the
+sandbox's headless Chrome cannot reach api.coingecko.com), the chart
+failure path, and market-list pagination (20 rows/page).
 Screenshots land in shots/. Run with the demo-video venv python:
   ~/workspace/long-tail-analytics/demo-video/work/venv/bin/python scripts/verify.py
 Assumes the site is being served at http://localhost:4174.
@@ -10,7 +13,10 @@ Assumes the site is being served at http://localhost:4174.
 import glob
 import json
 import os
+import random
+import re
 import sys
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import sync_playwright
 
@@ -68,6 +74,46 @@ if not MINT_NAME:
         if MINT_NAME:
             break
 
+# --- CoinGecko OHLC fixture -------------------------------------------------
+# Headless Chrome in this sandbox cannot egress to api.coingecko.com, so
+# the chart's OHLC requests are intercepted at the network layer and
+# answered with deterministic fixture candles (a seeded random walk).
+# Counts mirror the real API's granularity: days=1 -> 48 half-hour
+# candles, days=7 -> 42 four-hour candles, days=30 -> 180 four-hour.
+def _ohlc_fixture(n, start, seed):
+    rnd = random.Random(seed)
+    rows, price, t = [], start, 1_730_000_000_000
+    for _ in range(n):
+        o = price
+        c = o * (1 + (rnd.random() - 0.46) * 0.06)
+        h = max(o, c) * (1 + rnd.random() * 0.02)
+        l = min(o, c) * (1 - rnd.random() * 0.02)
+        rows.append([t, o, h, l, c])
+        price, t = c, t + 1_800_000
+    return rows
+
+OHLC_FIXTURES = {
+    "1": _ohlc_fixture(48, 0.0231, 11),
+    "7": _ohlc_fixture(42, 0.0194, 22),
+    "30": _ohlc_fixture(180, 0.0112, 33),
+}
+OHLC_RE = re.compile(r"/coins/[^/]+/ohlc\?")
+ohlc_days_seen = []
+
+def mock_ohlc(page, fail=False):
+    """Route a page's OHLC requests to the fixture (or abort them all
+    when fail=True, to exercise the chart's unavailable path)."""
+    def handler(route):
+        q = parse_qs(urlparse(route.request.url).query)
+        days = (q.get("days") or ["1"])[0]
+        ohlc_days_seen.append(days)
+        if fail:
+            route.abort()
+        else:
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps(OHLC_FIXTURES.get(days, OHLC_FIXTURES["1"])))
+    page.route(OHLC_RE, handler)
+
 chrome_candidates = glob.glob(os.path.expanduser(
     "~/workspace/long-tail-analytics/demo-video/work/chrome-linux64/chrome")) + \
     glob.glob(os.path.expanduser(
@@ -91,6 +137,7 @@ with sync_playwright() as pw:
 
     # ---------- Desktop ----------
     page = browser.new_page(viewport={"width": 1280, "height": 800})
+    mock_ohlc(page)
     preset_theme(page)
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -105,7 +152,40 @@ with sync_playwright() as pw:
     # Market lists: Top 100 (default tab) / Gainers / Losers.
     check("markets: 3 tabs present", page.locator(".tab").count() == 3)
     mrows = page.locator(".mkt-row").count()
-    check("markets: Top 100 renders 100 rows", mrows == 100, f"{mrows} rows")
+    check("markets: Top 100 paginates at 20 rows per page", mrows == 20, f"{mrows} rows on page 1")
+    # Pagination: indicator, disabled states, page turns, rank continuity.
+    check("markets: pager visible for the 100-row list", page.locator("#mkt-pager").is_visible())
+    pinfo1 = page.locator("#mkt-pageinfo").inner_text()
+    check("markets: page indicator reads 'Page 1 of 5'", pinfo1.strip() == "Page 1 of 5", pinfo1.strip())
+    check("markets: Back disabled on page 1", page.locator("#mkt-prev").is_disabled())
+    check("markets: Next enabled on page 1", page.locator("#mkt-next").is_enabled())
+    page1_first = page.locator(".mkt-row .tname").first.inner_text()
+    page.click("#mkt-next")
+    page.wait_for_timeout(400)
+    pinfo2 = page.locator("#mkt-pageinfo").inner_text()
+    page2_first = page.locator(".mkt-row .tname").first.inner_text()
+    page2_rank = page.locator(".mkt-row .rank").first.inner_text()
+    check("markets: Next advances to page 2 with different tokens",
+          pinfo2.strip() == "Page 2 of 5" and page2_first != page1_first
+          and page.locator(".mkt-row").count() == 20,
+          f"{pinfo2.strip()} · {page1_first} -> {page2_first}")
+    check("markets: ranks continue across pages (page 2 starts at 21)",
+          page2_rank.strip() == "21", page2_rank.strip())
+    page.click("#mkt-prev")
+    page.wait_for_timeout(400)
+    check("markets: Back returns to page 1",
+          page.locator("#mkt-pageinfo").inner_text().strip() == "Page 1 of 5"
+          and page.locator(".mkt-row .tname").first.inner_text() == page1_first)
+    for _ in range(4):
+        page.click("#mkt-next")
+        page.wait_for_timeout(250)
+    pinfo5 = page.locator("#mkt-pageinfo").inner_text()
+    check("markets: last page is 'Page 5 of 5' with Next disabled",
+          pinfo5.strip() == "Page 5 of 5" and page.locator("#mkt-next").is_disabled()
+          and page.locator(".mkt-row").count() == 20, pinfo5.strip())
+    for _ in range(4):
+        page.click("#mkt-prev")
+        page.wait_for_timeout(250)
     msub = page.locator("#markets-sub").inner_text()
     check("markets: Top 100 sub-label is honest about the tracked set",
           "market cap among the" in msub and "we track" in msub, msub[:90])
@@ -121,6 +201,7 @@ with sync_playwright() as pw:
     gfirst = page.locator(".mkt-row").first
     gbig = gfirst.locator(".mkt-big")
     check("markets: Gainers renders 15 rows", grows == 15, f"{grows} rows")
+    check("markets: pager hides on a single-page list", page.locator("#mkt-pager").is_hidden())
     check("markets: top gainer is green with a + move and a 24h label",
           "up" in (gbig.get_attribute("class") or "") and gbig.inner_text().strip().startswith("+")
           and "24h" in gfirst.inner_text(), gfirst.inner_text().replace("\n", " · ")[:90])
@@ -168,6 +249,53 @@ with sync_playwright() as pw:
     check("desktop: gauge animated to final score", num.strip() not in ("", "0"), f"gauge={num}")
     signals = page.locator(".signal").count()
     check("desktop: 5 plain-language signals", signals == 5, f"{signals} signals")
+
+    # Price chart: OHLC is route-mocked with fixture candles (no egress
+    # to api.coingecko.com from this sandbox). 24H fixture = 48 candles.
+    check("chart: section present with 'Price chart' heading",
+          page.locator("#price-chart").count() == 1
+          and "Price chart" in page.locator("#price-chart h3").inner_text())
+    check("chart: canvas present", page.locator("#chart-canvas").count() == 1)
+    page.wait_for_function(
+        "document.querySelector('#chart-canvas') && document.querySelector('#chart-canvas').dataset.candles",
+        timeout=15000)
+    candles = page.evaluate("document.querySelector('#chart-canvas').dataset.candles")
+    check("chart: 24H draws all 48 fixture candles", candles == "48", f"candles={candles}")
+    px = page.evaluate("""() => {
+      const cv = document.querySelector('#chart-canvas');
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let green = 0, red = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
+        if (a > 200 && g > 100 && g > r + 25 && g > b + 25) green++;
+        if (a > 200 && r > 100 && r > g + 25 && r > b + 25) red++;
+      }
+      return { green, red };
+    }""")
+    check("chart: canvas actually paints green and red candles",
+          px["green"] > 20 and px["red"] > 20, f"green={px['green']} red={px['red']}")
+    seen_mark = len(ohlc_days_seen)
+    page.click('.range-pill[data-days="7"]')
+    page.wait_for_function(
+        "document.querySelector('#chart-canvas').dataset.days === '7'", timeout=15000)
+    c7 = page.evaluate("document.querySelector('#chart-canvas').dataset.candles")
+    check("chart: 7D toggle requests days=7 and draws its 42 candles",
+          c7 == "42" and "7" in ohlc_days_seen[seen_mark:], f"candles={c7}")
+    n_1d = ohlc_days_seen.count("1")
+    page.click('.range-pill[data-days="1"]')
+    page.wait_for_function(
+        "document.querySelector('#chart-canvas').dataset.days === '1'", timeout=15000)
+    check("chart: returning to 24H is served from cache (no refetch)",
+          ohlc_days_seen.count("1") == n_1d, f"days=1 requests={ohlc_days_seen.count('1')}")
+    page.click('.range-pill[data-days="30"]')
+    page.wait_for_function(
+        "document.querySelector('#chart-canvas').dataset.days === '30'", timeout=15000)
+    c30 = page.evaluate("document.querySelector('#chart-canvas').dataset.candles")
+    check("chart: 30D toggle draws its 180 candles", c30 == "180", f"candles={c30}")
+    page.click('.range-pill[data-days="1"]')
+    page.wait_for_function(
+        "document.querySelector('#chart-canvas').dataset.days === '1'", timeout=15000)
+    page.screenshot(path=os.path.join(SHOTS, "result-chart-desktop.png"), full_page=True)
 
     # Social Pulse: real enriched data for ZEREBRO.
     pulse = page.locator(".social")
@@ -267,6 +395,7 @@ with sync_playwright() as pw:
         viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
         user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
                    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
+    mock_ohlc(spage)
     spage.add_init_script(SHARE_STUB + MM_STUB(True) + """
       try {
         Object.defineProperty(navigator, 'share', { configurable: true,
@@ -302,6 +431,7 @@ with sync_playwright() as pw:
     # Chrome behaviour) and navigator.share exists — the flow must still
     # take the fallback because the device is not mobile.
     fpage = browser.new_page(viewport={"width": 1280, "height": 800})
+    mock_ohlc(fpage)
     fpage.add_init_script(SHARE_STUB + MM_STUB(False) + """
       try {
         Object.defineProperty(navigator, 'share', { configurable: true,
@@ -329,6 +459,25 @@ with sync_playwright() as pw:
     check("shareflow[desktop]: OS share sheet is never invoked on desktop",
           fpage.evaluate("window.__shareCalls.length") == 0)
     fpage.close()
+
+    # Chart failure path: every OHLC request is aborted, so the chart
+    # must degrade to its quiet unavailable note while the rest of the
+    # result card (verdict, signals) renders untouched.
+    cpage = browser.new_page(viewport={"width": 1280, "height": 800})
+    mock_ohlc(cpage, fail=True)
+    cpage.on("pageerror", lambda e: errors.append("chartfail: " + str(e)))
+    open_result_page(cpage)
+    cpage.wait_for_function(
+        "document.querySelector('#chart-msg') && "
+        "document.querySelector('#chart-msg').textContent.includes('unavailable')",
+        timeout=15000)
+    cmsg = cpage.locator("#chart-msg").inner_text()
+    check("chart: failure shows 'Chart unavailable right now' in the chart box",
+          "Chart unavailable right now" in cmsg, cmsg.strip())
+    check("chart: failure leaves the result card intact",
+          len(cpage.locator(".verdict").inner_text().strip()) > 0
+          and cpage.locator(".signal").count() == 5)
+    cpage.close()
 
     # Share-card preview: the same card, rendered inline under the share
     # area for the currently checked token (ZEREBRO at this point).
@@ -391,10 +540,17 @@ with sync_playwright() as pw:
     page.wait_for_timeout(1200)
     second_name = page.locator(".result-card .name").inner_text()
     check("desktop: top-10 tap swaps result card", first_name != second_name, f"{first_name} -> {second_name}")
+    page.wait_for_function(
+        "document.querySelector('#chart-canvas') && document.querySelector('#chart-canvas').dataset.candles",
+        timeout=15000)
+    tap_candles = page.evaluate("document.querySelector('#chart-canvas').dataset.candles")
+    check("chart: renders for a top-10 tap result too, not only search",
+          int(tap_candles) > 0, f"candles={tap_candles}")
     page.close()
 
     # ---------- Mobile 390px ----------
     mob = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    mock_ohlc(mob)
     preset_theme(mob)
     mob.on("pageerror", lambda e: errors.append("mobile: " + str(e)))
     mob.goto(BASE, wait_until="networkidle")
@@ -416,15 +572,25 @@ with sync_playwright() as pw:
     mob.screenshot(path=os.path.join(SHOTS, "markets-mobile.png"), full_page=True)
     mob.click('.tab[data-tab="top100"]')
     mob.wait_for_timeout(300)
-    check("mobile: Top 100 renders 100 rows", mob.locator(".mkt-row").count() == 100)
+    check("mobile: Top 100 paginates at 20 rows", mob.locator(".mkt-row").count() == 20)
+    check("mobile: pager visible with 'Page 1 of 5'",
+          mob.locator("#mkt-pager").is_visible()
+          and mob.locator("#mkt-pageinfo").inner_text().strip() == "Page 1 of 5")
     mo2 = mob.evaluate("document.documentElement.scrollWidth <= 390")
-    check("mobile: no overflow with Top 100 rendered at 390px", mo2)
+    check("mobile: no overflow with Top 100 + pager rendered at 390px", mo2)
     mob.fill("#search", "moodeng")
     mob.keyboard.press("Enter")
     mob.wait_for_selector(".result-card", timeout=15000)
     mob.wait_for_timeout(1400)
     mverdict = mob.locator(".verdict").inner_text()
     check("mobile: lowercase search 'moodeng' works", len(mverdict.strip()) > 0, mverdict.strip())
+    mob.wait_for_function(
+        "document.querySelector('#chart-canvas') && document.querySelector('#chart-canvas').dataset.candles",
+        timeout=15000)
+    mcandles = mob.evaluate("document.querySelector('#chart-canvas').dataset.candles")
+    check("mobile: price chart renders candles for MOODENG", mcandles == "48", f"candles={mcandles}")
+    movf = mob.evaluate("document.documentElement.scrollWidth <= 390")
+    check("mobile: no overflow with the chart rendered at 390px", movf)
     mob.screenshot(path=os.path.join(SHOTS, "result-moodeng-mobile.png"), full_page=True)
     if THEME:
         mob.screenshot(path=os.path.join(SHOTS, f"theme-{THEME}-result-mobile.png"), full_page=True)

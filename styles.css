@@ -175,6 +175,30 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 .verdict { text-align: center; font-size: 1.55rem; font-weight: 900; margin: 2px 0 4px; }
 .verdict-blurb { text-align: center; color: var(--muted); margin: 0 auto 6px; max-width: 46ch; }
 .live-note { text-align: center; font-size: .8rem; color: var(--muted); margin: 0 0 8px; }
+/* Price chart: hand-rolled canvas candles in a soft rounded stage.
+ * Range pills mirror the market-tab pill language. */
+.chart { margin-top: 14px; padding-top: 13px; border-top: 2px dashed var(--line); }
+.chart-head { display: flex; align-items: center; gap: 8px; }
+.chart-head h3 { margin: 0; font-size: 1.05rem; font-weight: 900; }
+.chart-ranges { margin-left: auto; display: flex; gap: 6px; flex: none; }
+.range-pill {
+  font: inherit; font-weight: 800; font-size: .8rem; cursor: pointer;
+  color: var(--muted); background: var(--card);
+  border: 2px solid var(--line-card); border-radius: 999px; padding: 5px 12px;
+}
+.range-pill.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.range-pill:active { transform: scale(.95); }
+.chart-stage {
+  position: relative; margin-top: 10px; overflow: hidden;
+  background: var(--line-soft); border-radius: 16px;
+}
+#chart-canvas { display: block; width: 100%; height: 180px; }
+.chart-msg {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  margin: 0; padding: 0 18px; text-align: center;
+  background: var(--line-soft); color: var(--muted); font-weight: 700; font-size: .95rem;
+}
+.chart-msg[hidden] { display: none; }
 .why { margin-top: 14px; }
 .why h3 { margin: 0 0 8px; font-size: 1.05rem; font-weight: 900; }
 .signal { padding: 11px 0; border-top: 2px dashed var(--line); }
@@ -278,6 +302,19 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 .mkt-big.up { color: var(--up); }
 .mkt-big.down { color: var(--down); }
 .mkt-small { color: var(--muted); font-weight: 700; font-size: .74rem; }
+/* Market-list pager: pill Back/Next with a page indicator between. */
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.pager[hidden] { display: none; }
+.pager button {
+  font: inherit; font-weight: 800; font-size: .92rem; cursor: pointer;
+  color: var(--ink); background: var(--card);
+  border: 2px solid var(--line-card); border-radius: 999px; padding: 9px 18px;
+  box-shadow: var(--shadow-soft);
+}
+.pager button:active { transform: scale(.96); }
+.pager button:disabled { opacity: .38; cursor: default; box-shadow: none; }
+.pager button:disabled:active { transform: none; }
+.page-info { font-weight: 800; color: var(--muted); font-size: .9rem; white-space: nowrap; }
 
 /* ---------- How / footer ---------- */
 .how p { color: var(--muted); font-size: .97rem; }

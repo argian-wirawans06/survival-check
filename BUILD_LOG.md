@@ -1,5 +1,61 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-09 — Price chart (canvas candles) + market-list pagination (Ren's asks)
+
+Two of Ren's requests in one cycle:
+
+- **📈 Price chart on every result card.** Ren: when someone picks a
+  token (e.g. MOODENG) they should also see its chart, so they can
+  judge the price action themselves before deciding anything. Placed
+  between the verdict blurb and the "Why?" section — score first, then
+  the price action behind it, then the explanation. Hand-rolled
+  **canvas candlesticks** (zero dependencies kept: no libraries, no
+  third-party iframe embeds): green/red candles with wicks, subtle
+  gridlines, range high/low labels, and a dashed guide + filled tag
+  for the last price. Prices reuse `fmtPrice`, so sub-cent memecoins
+  keep their decimals. Colors are read from the theme CSS variables at
+  draw time (and the chart redraws on theme flip + window resize);
+  DPR-aware, responsive down to 390px.
+- **Data:** CoinGecko's keyless OHLC endpoint, fetched on demand in
+  the browser when a result renders —
+  `/coins/{id}/ohlc?vs_currency=usd&days=N` — with **24H / 7D / 30D**
+  pill toggles (the API serves 30-minute candles for 1d, 4-hour for
+  7d and 30d). Successful responses are cached per token+range in
+  memory, so re-toggling never refetches. Any failure (429 included)
+  degrades to a quiet "📉 Chart unavailable right now" inside the
+  chart box; the rest of the card never breaks. Because the chart
+  loads from `showResult`, it appears for search results, top-10 taps,
+  market-row taps, and live-searched tokens alike. The footer's
+  not-financial-advice disclaimer is unchanged.
+- **Pagination for the long ranked list.** The homepage's long list
+  (Explore the market → Top 100, 100 rows) now renders **20 tokens per
+  page** with pill **← Back / Next →** buttons and a **"Page 1 of 5"**
+  indicator; Back is disabled on page 1, Next on the last page, and
+  ranks stay global (page 2 starts at 21). Page changes scroll back to
+  the list top; switching tabs resets to page 1; the page is kept in
+  state, so the list is still where you left it after opening a check.
+  The 15-row Gainers/Losers tabs fit one page and the pager hides
+  itself there. (The "Today's strongest survivors" strip above it is a
+  curated top-10 by design and is unchanged.)
+- **Verification:** `scripts/verify.py` — the sandbox's headless
+  Chrome cannot egress to api.coingecko.com, so OHLC requests are
+  intercepted at the network layer and answered with deterministic
+  fixture candles mirroring the real granularity (**48** candles for
+  24H, **42** for 7D, **180** for 30D); the failure path is exercised
+  by aborting the request. New checks assert: chart section + canvas
+  present, exact drawn-candle counts per range (via a `data-candles`
+  hook) plus painted green/red pixel counts, the toggle requesting
+  `days=7`, a cache hit when returning to 24H (no second request),
+  the unavailable message with the card intact on failure, chart
+  rendering for top-10 taps and on mobile; and for pagination: 20
+  rows initially, indicator text, disabled states, page 2 carrying
+  different tokens with ranks continuing at 21, Back returning, last
+  page = "Page 5 of 5" with Next disabled, pager hidden on Gainers,
+  and no 390px overflow with chart or pager rendered. **80/80 default,
+  88/88 dark, 88/88 light — zero JS errors.** New screenshot:
+  `shots/result-chart-desktop.png` (visually inspected: candles,
+  labels, last-price tag, and the pager all render as designed).
+
 ## 2026-12-08 — FIX (regression): Share on desktop goes straight to X again
 
 - **Problem:** Ren's own test on Windows desktop Chrome — tapping Share
