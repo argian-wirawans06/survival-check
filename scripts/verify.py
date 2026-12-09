@@ -5,7 +5,10 @@ Covers: home render (desktop + 390px mobile), search for a real token
 (ZEREBRO) via suggestions, top-10 card tap, share-card PNG generation,
 the canvas price chart (OHLC route-mocked with fixture candles — the
 sandbox's headless Chrome cannot reach api.coingecko.com), the chart
-failure path, and market-list pagination (20 rows/page).
+failure path, market-list pagination (20 rows/page), and the Watchlist
+(localStorage favorites: star from card/rows, persistence across
+reload, score-delta math against seeded entries, stale-token rows,
+the 50-entry cap, and the empty state).
 Screenshots land in shots/. Run with the demo-video venv python:
   ~/workspace/long-tail-analytics/demo-video/work/venv/bin/python scripts/verify.py
 Assumes the site is being served at http://localhost:4174.
@@ -147,10 +150,13 @@ with sync_playwright() as pw:
     check("desktop: top-10 survivors rendered", cards == 10, f"{cards} cards")
     status = page.locator("#status").inner_text()
     check("desktop: status line shows CoinGecko data", "CoinGecko" in status, status[:80])
+    check("watchlist: section present on the homepage", page.locator("#watchlist").count() == 1)
+    check("watchlist: empty state invites a first star",
+          "No favorites yet" in page.locator("#watch-list").inner_text())
     page.screenshot(path=os.path.join(SHOTS, "home-desktop.png"))
 
     # Market lists: Top 100 (default tab) / Gainers / Losers.
-    check("markets: 3 tabs present", page.locator(".tab").count() == 3)
+    check("markets: 4 tabs present", page.locator(".tab").count() == 4)
     mrows = page.locator(".mkt-row").count()
     check("markets: Top 100 paginates at 20 rows per page", mrows == 20, f"{mrows} rows on page 1")
     # Pagination: indicator, disabled states, page turns, rank continuity.
@@ -213,6 +219,59 @@ with sync_playwright() as pw:
     lbig = page.locator(".mkt-row .mkt-big").first
     check("markets: Losers renders 15 rows, top loser is red",
           lrows == 15 and "down" in (lbig.get_attribute("class") or ""), f"{lrows} rows")
+
+    # New Listings tab: tokens ≤30 days on market (age = days since
+    # atl_date, the score's own track-record basis), youngest first.
+    page.click('.tab[data-tab="new"]')
+    page.wait_for_timeout(400)
+    def row_age(i):
+        t = page.locator(".mkt-row .mkt-big").nth(i).inner_text().strip()
+        return 0 if t == "today" else int(t.split("d on market")[0])
+    nrows = page.locator(".mkt-row").count()
+    check("markets: New tab renders its first page of 20 rows", nrows == 20, f"{nrows} rows")
+    check("markets: New tab pager visible", page.locator("#mkt-pager").is_visible())
+    nsub = page.locator("#markets-sub").inner_text()
+    check("markets: New sub-label is honest about the age basis",
+          "all-time low" in nsub and "we track" in nsub, nsub[:110])
+    check("markets: New rows carry the 🆕 NEW badge",
+          all("🆕 NEW" in page.locator(".mkt-row").nth(i).inner_text() for i in range(min(5, nrows))))
+    ages_p1 = [row_age(i) for i in range(nrows)]
+    check("markets: New page 1 is youngest-first, all ≤30d, youngest ≤5d",
+          ages_p1 == sorted(ages_p1) and ages_p1[-1] <= 30 and ages_p1[0] <= 5,
+          f"ages {ages_p1[0]}..{ages_p1[-1]}")
+    total_pages = int(page.locator("#mkt-pageinfo").inner_text().split("of")[1])
+    all_ages = list(ages_p1)
+    for _ in range(total_pages - 1):
+        page.click("#mkt-next")
+        page.wait_for_timeout(300)
+        all_ages += [row_age(i) for i in range(page.locator(".mkt-row").count())]
+    check("markets: New list stays youngest-first across all pages",
+          all_ages == sorted(all_ages), f"{len(all_ages)} rows over {total_pages} pages")
+    check("markets: New total is the ≤30d set (66 in the current snapshot, ±drift)",
+          60 <= len(all_ages) <= 72 and all(a <= 31 for a in all_ages), f"total={len(all_ages)}")
+    check("markets: New last page disables Next", page.locator("#mkt-next").is_disabled())
+    for _ in range(total_pages - 1):
+        page.click("#mkt-prev")
+        page.wait_for_timeout(250)
+    # Star from a New row (watchlist integration), then undo it — the
+    # dedicated watchlist block below starts from an empty store.
+    nfirst = page.locator(".mkt-row").first
+    nid = nfirst.get_attribute("data-id")
+    nfirst.locator(".fav-star").click()
+    page.wait_for_timeout(300)
+    check("markets: starring a New row adds it to the watchlist",
+          any(e["id"] == nid for e in page.evaluate(
+              "JSON.parse(localStorage.getItem('sc-watchlist') || '[]')")), f"starred={nid}")
+    nfirst.locator(".fav-star").click()
+    page.wait_for_timeout(300)
+    check("markets: unstarring the New row empties the watchlist again",
+          page.evaluate("JSON.parse(localStorage.getItem('sc-watchlist') || '[]')") == [])
+    nname = page.locator(".mkt-row .tname").first.inner_text()
+    page.locator(".mkt-row").first.click()
+    page.wait_for_selector(".result-card", timeout=10000)
+    page.wait_for_timeout(400)
+    check("markets: New row tap opens that token's check",
+          page.locator(".result-card .name").inner_text() == nname, nname)
     page.click('.tab[data-tab="top100"]')
     page.wait_for_selector(".mkt-row", timeout=10000)
     page.screenshot(path=os.path.join(SHOTS, "markets-desktop.png"), full_page=False)
@@ -546,7 +605,161 @@ with sync_playwright() as pw:
     tap_candles = page.evaluate("document.querySelector('#chart-canvas').dataset.candles")
     check("chart: renders for a top-10 tap result too, not only search",
           int(tap_candles) > 0, f"candles={tap_candles}")
+
+    # Watchlist: star ZEREBRO from its result card, star a market row
+    # (which must NOT open that token's check), then reload + unstar.
+    def star_text(sel):
+        return page.evaluate(
+            f"(document.querySelector({json.dumps(sel)}) || {{}}).textContent?.trim()")
+    page.fill("#search", "ZEREBRO")
+    page.wait_for_selector("#suggest button", timeout=10000)
+    page.locator("#suggest button").first.click()
+    page.wait_for_selector(".result-card", timeout=10000)
+    page.wait_for_timeout(1400)  # gauge count-up animation
+    zscore = int(page.locator("#gauge-num").text_content().strip())
+    check("watchlist: result-card star starts empty", star_text("#fav-btn") == "☆",
+          f"star={star_text('#fav-btn')}")
+    page.click("#fav-btn")
+    page.wait_for_timeout(300)
+    check("watchlist: result-card star fills on tap", star_text("#fav-btn") == "⭐")
+    stored = page.evaluate("JSON.parse(localStorage.getItem('sc-watchlist') || '[]')")
+    check("watchlist: entry persisted with add-time score, verdict and timestamp",
+          len(stored) == 1 and stored[0]["id"] == "zerebro" and stored[0]["score"] == zscore
+          and bool(stored[0]["verdict"]) and stored[0]["addedAt"] > 0,
+          json.dumps(stored)[:130])
+    wrow = page.locator('#watch-list .wl-row[data-id="zerebro"]')
+    wrow_txt = wrow.first.inner_text() if wrow.count() else ""
+    check("watchlist: row appears showing the current score",
+          wrow.count() == 1 and str(zscore) in wrow_txt)
+    check("watchlist: delta reads '— unchanged' while the score has not moved",
+          "— unchanged" in wrow_txt, wrow_txt.replace("\n", " · ")[:120])
+    check("watchlist: top-10 star syncs with the card star",
+          star_text('.top-card[data-id="zerebro"] .fav-star') == "⭐")
+    mrow0 = page.locator(".mkt-row").first
+    mid = mrow0.get_attribute("data-id")
+    mrow0.locator(".fav-star").click()
+    page.wait_for_timeout(300)
+    stored2 = page.evaluate("JSON.parse(localStorage.getItem('sc-watchlist') || '[]')")
+    check("watchlist: starring a market row adds it WITHOUT opening its check",
+          any(e["id"] == mid for e in stored2)
+          and page.locator(".result-card .name").inner_text() == "Zerebro",
+          f"starred={mid}")
+    check("watchlist: two rows after two stars", page.locator("#watch-list .wl-row").count() == 2)
+    page.locator("#watchlist").screenshot(path=os.path.join(SHOTS, "watchlist-desktop.png"))
+    page.reload(wait_until="networkidle")
+    page.wait_for_selector(".top-card", timeout=20000)
+    page.wait_for_selector("#watch-list .wl-row", timeout=10000)
+    check("watchlist: favorites survive a page reload",
+          page.locator("#watch-list .wl-row").count() == 2)
+    check("watchlist: star state survives reload in the lists",
+          star_text('.top-card[data-id="zerebro"] .fav-star') == "⭐")
+    page.locator('#watch-list .wl-row[data-id="zerebro"] .fav-star').click()
+    page.wait_for_timeout(300)
+    check("watchlist: unstar on the row removes it and unsyncs the list star",
+          page.locator("#watch-list .wl-row").count() == 1
+          and star_text('.top-card[data-id="zerebro"] .fav-star') == "☆")
+    page.locator("#watch-list .wl-row .fav-star").first.click()
+    page.wait_for_timeout(300)
+    check("watchlist: removing the last favorite restores the empty state",
+          page.locator("#watch-list .wl-row").count() == 0
+          and "No favorites yet" in page.locator("#watch-list").inner_text())
     page.close()
+
+    # Watchlist, seeded pages: deterministic localStorage fixtures for
+    # the delta math, the stale-token path and the 50-entry cap.
+    def seed_page(entries, tag):
+        p = browser.new_page(viewport={"width": 1280, "height": 800})
+        mock_ohlc(p)
+        preset_theme(p)
+        p.on("pageerror", lambda e: errors.append(tag + ": " + str(e)))
+        p.add_init_script(
+            "try { localStorage.setItem('sc-watchlist', "
+            + json.dumps(json.dumps(entries)) + "); } catch (e) {}")
+        p.goto(BASE, wait_until="networkidle")
+        p.wait_for_selector(".top-card", timeout=20000)
+        p.wait_for_timeout(600)  # let any live-refresh re-render settle
+        return p
+
+    # Delta math: ZEREBRO stored at 0 -> delta must be +current (up,
+    # green); MOODENG stored at 100 -> delta must be current-100
+    # (down, red). Current scores are read from the rows themselves in
+    # a single DOM snapshot, so the math is checked against whatever
+    # the app computed.
+    dpage = seed_page([
+        {"id": "zerebro", "symbol": "ZEREBRO", "name": "Zerebro", "image": "",
+         "score": 0, "verdict": "Critical", "addedAt": 1730000000000},
+        {"id": "moo-deng", "symbol": "MOODENG", "name": "Moo Deng", "image": "",
+         "score": 100, "verdict": "Established survivor", "addedAt": 1730000001000},
+    ], "watchlist-delta")
+    dpage.wait_for_selector("#watch-list .wl-row", timeout=10000)
+    def row_data(p, sel):
+        return p.evaluate("""sel => {
+          const el = document.querySelector(sel); if (!el) return null;
+          const q = s => (el.querySelector(s) || {}).textContent?.trim();
+          return { score: q('.wl-score'), delta: q('.wl-delta'),
+                   cls: (el.querySelector('.wl-delta') || {}).className || '' };
+        }""", sel)
+    zd = row_data(dpage, '#watch-list .wl-row[data-id="zerebro"]')
+    check("watchlist: delta = current - score-at-add (up, green)",
+          zd and int(zd["score"]) > 0 and zd["delta"] == f"↑ +{zd['score']} since added"
+          and "up" in zd["cls"], f"{zd}")
+    md = row_data(dpage, '#watch-list .wl-row[data-id="moo-deng"]')
+    check("watchlist: delta = current - score-at-add (down, red)",
+          md and int(md["score"]) < 100 and md["delta"] == f"↓ -{100 - int(md['score'])} since added"
+          and "down" in md["cls"], f"{md}")
+    dpage.locator('#watch-list .wl-row[data-id="zerebro"]').click()
+    dpage.wait_for_selector(".result-card", timeout=10000)
+    check("watchlist: row tap opens that token's check",
+          dpage.locator(".result-card .name").inner_text() == "Zerebro")
+    dpage.wait_for_function(
+        "document.querySelector('#chart-canvas') && document.querySelector('#chart-canvas').dataset.candles",
+        timeout=15000)
+    check("watchlist: check opened from a row includes the price chart",
+          int(dpage.evaluate("document.querySelector('#chart-canvas').dataset.candles")) > 0)
+    dpage.close()
+
+    # Stale token: favorited, then gone from the data. The row must
+    # stay, showing the last known score + a "not in current data"
+    # note, and tapping it must not open a bogus check.
+    gpage = seed_page([
+        {"id": "no-such-token-xyz", "symbol": "GHOST", "name": "Ghost Token", "image": "",
+         "score": 42, "verdict": "Fragile", "addedAt": 1730000000000},
+    ], "watchlist-stale")
+    gpage.wait_for_selector("#watch-list .wl-row", timeout=10000)
+    grow = gpage.locator('#watch-list .wl-row[data-id="no-such-token-xyz"]')
+    gtxt = grow.inner_text()
+    check("watchlist: missing token stays listed with last known score + note",
+          grow.count() == 1 and "42" in gtxt and "not in current data" in gtxt.lower(),
+          gtxt.replace("\n", " · ")[:120])
+    grow.click()
+    gpage.wait_for_timeout(600)
+    check("watchlist: tapping a stale row opens no bogus check",
+          gpage.locator(".result-card").count() == 0)
+    # Un-starring a stale row must still work (its token is not in the index).
+    grow.locator(".fav-star").click()
+    gpage.wait_for_timeout(300)
+    check("watchlist: stale row can still be unstarred",
+          gpage.locator("#watch-list .wl-row").count() == 0)
+    gpage.close()
+
+    # Cap: 50 seeded entries; starring a 51st must be refused with a toast.
+    cap_entries = [{"id": f"fake-token-{i}", "symbol": f"F{i}", "name": f"Fake {i}",
+                    "image": "", "score": 10, "verdict": "Critical",
+                    "addedAt": 1730000000000 + i} for i in range(50)]
+    cppage = seed_page(cap_entries, "watchlist-cap")
+    cppage.wait_for_selector("#watch-list .wl-row", timeout=10000)
+    check("watchlist: a full seeded list renders all 50 rows",
+          cppage.locator("#watch-list .wl-row").count() == 50)
+    open_result_page(cppage)
+    cppage.click("#fav-btn")
+    cppage.wait_for_timeout(400)
+    after = cppage.evaluate("JSON.parse(localStorage.getItem('sc-watchlist') || '[]')")
+    check("watchlist: cap of 50 refuses a 51st favorite",
+          len(after) == 50 and not any(e["id"] == "zerebro" for e in after),
+          f"count={len(after)}")
+    toast_txt = cppage.evaluate("(document.querySelector('.toast') || {}).textContent || ''")
+    check("watchlist: cap explains itself with a toast", "full" in toast_txt.lower(), toast_txt[:70])
+    cppage.close()
 
     # ---------- Mobile 390px ----------
     mob = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
@@ -578,6 +791,15 @@ with sync_playwright() as pw:
           and mob.locator("#mkt-pageinfo").inner_text().strip() == "Page 1 of 5")
     mo2 = mob.evaluate("document.documentElement.scrollWidth <= 390")
     check("mobile: no overflow with Top 100 + pager rendered at 390px", mo2)
+    mob.click('.tab[data-tab="new"]')
+    mob.wait_for_timeout(300)
+    check("mobile: New tab renders 20 rows with the 🆕 badge",
+          mob.locator(".mkt-row").count() == 20
+          and "🆕 NEW" in mob.locator(".mkt-row").first.inner_text())
+    mo3 = mob.evaluate("document.documentElement.scrollWidth <= 390")
+    check("mobile: no overflow with the New tab at 390px", mo3)
+    mob.click('.tab[data-tab="top100"]')
+    mob.wait_for_timeout(300)
     mob.fill("#search", "moodeng")
     mob.keyboard.press("Enter")
     mob.wait_for_selector(".result-card", timeout=15000)
@@ -617,6 +839,19 @@ with sync_playwright() as pw:
           "%40MooDengSOL" in mhref,
           next((p for p in mhref.split("%0A") if p.startswith("Socials")), "missing"))
     mob.screenshot(path=os.path.join(SHOTS_LIVE, "social-pulse-mobile.png"), full_page=True)
+    # Watchlist on mobile: star MOODENG from its result card (still on
+    # screen) and confirm the row renders cleanly at 390px.
+    mob.click("#fav-btn")
+    mob.wait_for_timeout(300)
+    mwl = mob.locator("#watch-list .wl-row")
+    mwl_count = mwl.count()
+    mwl_txt = mwl.first.inner_text() if mwl_count else ""
+    check("mobile: watchlist row renders after starring from the card",
+          mwl_count == 1 and "Moo Deng" in mwl_txt and "— unchanged" in mwl_txt,
+          mwl_txt.replace("\n", " · ")[:120])
+    movf4 = mob.evaluate("document.documentElement.scrollWidth <= 390")
+    check("mobile: no overflow with a watchlist row rendered", movf4)
+    mob.locator("#watchlist").screenshot(path=os.path.join(SHOTS, "watchlist-mobile.png"))
     mob.close()
 
     browser.close()

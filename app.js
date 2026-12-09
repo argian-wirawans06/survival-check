@@ -39,6 +39,7 @@ function ingest(data) {
   state.pump = (data.pumpFun || []).map(scoreCoin).sort((a, b) => b._score.total - a._score.total);
   renderTop();
   renderMarkets();
+  renderWatchlist();
 }
 
 function renderTop() {
@@ -49,20 +50,26 @@ function renderTop() {
       <img src="${esc(c.image)}" alt="" loading="lazy" data-letter="${esc((c.symbol || '?').slice(0, 1).toUpperCase())}" data-color="${v.color}">
       <span><span class="tname">${esc(c.name)}</span><br><span class="tsym">${esc(c.symbol.toUpperCase())} · ${fmt$(c.market_cap)}</span></span>
       <span class="pill"><span class="score" style="color:${v.color}">${c._score.total}</span><span class="vlabel" style="color:${v.color}">${v.emoji} ${v.label}</span></span>
+      ${starHTML(c.id)}
     </button>`;
   }).join('');
   document.querySelectorAll('.top-card').forEach(el =>
     el.addEventListener('click', () => showResult(state.index.get(el.dataset.id) || state.pump.find(p => p.id === el.dataset.id), { scroll: true })));
+  wireStars($('#top-list'));
 }
 
-/* ---------------- Market lists (Top 100 / Gainers / Losers) ----------------
- * All three lists come from the tracked index only (the ~220 Solana
+/* ---------------- Market lists (Top 100 / New / Gainers / Losers) ----------------
+ * All four lists come from the tracked index only (the ~220 Solana
  * tokens bundled in the snapshot + live refresh) — NOT the whole
  * CoinGecko market — and the sub-labels say so honestly. Top 100 ranks
  * by market cap; Gainers/Losers rank by 24h price change and show the
  * top 15 movers. Every row carries the token's Survival Score and taps
  * through to its check, exactly like a top-survivor card. */
 const MKT_PAGE_SIZE = 20;
+function ageLabel(days) {
+  if (days <= 0) return 'today';
+  return `${days}d on market`;
+}
 function renderMarkets() {
   const list = $('#mkt-list'); if (!list) return;
   const all = [...state.index.values()];
@@ -71,6 +78,21 @@ function renderMarkets() {
     rows = all.filter(c => c.market_cap != null)
       .sort((a, b) => b.market_cap - a.market_cap).slice(0, 100);
     sub = `The 100 biggest by market cap among the ${all.length} Solana tokens we track. Tap one to check it.`;
+  } else if (state.tab === 'new') {
+    /* New Listings: the youngest tokens in the tracked set, where
+     * "age" is the same track-record basis the Survival Score itself
+     * uses — days since the token's all-time-low date (CoinGecko's
+     * atl_date, precomputed into _score.ageDays by scoring.js). The
+     * markets data carries no launch date, and the sub-label says so
+     * plainly. Definition: ≤30 days on market; if fewer than 10
+     * qualify, fall back to the 20 youngest so the tab never sits
+     * near-empty. */
+    const young = all.slice().sort((a, b) => a._score.ageDays - b._score.ageDays);
+    const fresh = young.filter(c => c._score.ageDays <= 30);
+    rows = fresh.length >= 10 ? fresh : young.slice(0, 20);
+    sub = fresh.length >= 10
+      ? `${fresh.length} tokens with 30 days or less on the market among the ${all.length} Solana tokens we track, youngest first. Age counts days since each token's all-time low — the same track record the score uses. Tap one to check it.`
+      : `Only ${fresh.length} tracked tokens are 30 days old or less, so here are the 20 youngest we track, youngest first. Age counts days since each token's all-time low — the same track record the score uses. Tap one to check it.`;
   } else {
     const gainers = state.tab === 'gainers';
     rows = all.filter(c => typeof c.price_change_percentage_24h === 'number')
@@ -98,19 +120,24 @@ function renderMarkets() {
     const chg = c.price_change_percentage_24h;
     const big = state.tab === 'top100'
       ? `<span class="mkt-big">${fmt$(c.market_cap)}</span>`
-      : `<span class="mkt-big ${chg >= 0 ? 'up' : 'down'}">${pct(chg)}</span>`;
-    const small = state.tab === 'top100'
+      : state.tab === 'new'
+        ? `<span class="mkt-big">${ageLabel(c._score.ageDays)}</span>`
+        : `<span class="mkt-big ${chg >= 0 ? 'up' : 'down'}">${pct(chg)}</span>`;
+    const small = state.tab === 'top100' || state.tab === 'new'
       ? `Score <b style="color:${v.color}">${c._score.total}</b>`
       : `24h · Score <b style="color:${v.color}">${c._score.total}</b>`;
+    const badge = state.tab === 'new' ? '<span class="new-badge">🆕 NEW</span> · ' : '';
     return `<button type="button" class="mkt-row" data-id="${esc(c.id)}">
       <span class="rank">${pageStart + i + 1}</span>
       <img src="${esc(c.image)}" alt="" loading="lazy" data-letter="${esc((c.symbol || '?').slice(0, 1).toUpperCase())}" data-color="${v.color}">
-      <span class="mkt-main"><span class="tname">${esc(c.name)}</span><span class="tsym">${esc(c.symbol.toUpperCase())} · ${fmtPrice(c.current_price)}</span></span>
+      <span class="mkt-main"><span class="tname">${esc(c.name)}</span><span class="tsym">${badge}${esc(c.symbol.toUpperCase())} · ${fmtPrice(c.current_price)}</span></span>
       <span class="mkt-right">${big}<span class="mkt-small">${small}</span></span>
+      ${starHTML(c.id)}
     </button>`;
   }).join('');
   list.querySelectorAll('.mkt-row').forEach(el =>
     el.addEventListener('click', () => showResult(state.index.get(el.dataset.id), { scroll: true })));
+  wireStars(list);
   const pager = $('#mkt-pager');
   if (pager) {
     pager.hidden = totalPages <= 1;
@@ -118,6 +145,154 @@ function renderMarkets() {
     $('#mkt-prev').disabled = state.mktPage <= 1;
     $('#mkt-next').disabled = state.mktPage >= totalPages;
   }
+}
+
+/* ---------------- Watchlist ----------------
+ * Favorite tokens the user wants to keep an eye on ("bisa dipantau").
+ * Stored ONLY in this browser's localStorage (`sc-watchlist`) — a
+ * static site has no accounts. Each entry snapshots the token's score
+ * and verdict band at add time, so every row can show the monitoring
+ * delta that is the whole point of the feature: how far the CURRENT
+ * score (recomputed from the live index, like everywhere else in the
+ * app) has moved since the token was added.
+ *
+ * A favorited token that later drops out of the refreshed data is NOT
+ * dropped from the list: its row stays, showing the last known score
+ * with a "not in current data" note. The list is capped at 50 entries;
+ * trying to add a 51st explains itself with a toast instead of failing
+ * silently. Star state is rendered from this one store, so the result
+ * card, the top-10 strip, the market rows and the watchlist rows can
+ * never disagree about whether a token is favorited. */
+const WL_KEY = 'sc-watchlist';
+const WL_CAP = 50;
+let watchlist = loadWatchlist();
+
+function loadWatchlist() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(WL_KEY) || '[]');
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter(e => e && e.id && typeof e.score === 'number')
+      .slice(0, WL_CAP)
+      .map(e => ({
+        id: String(e.id), symbol: String(e.symbol || ''), name: String(e.name || e.symbol || e.id),
+        image: String(e.image || ''), score: e.score,
+        verdict: String(e.verdict || ''), addedAt: +e.addedAt || 0,
+      }));
+  } catch (e) { return []; }
+}
+function saveWatchlist() {
+  try { localStorage.setItem(WL_KEY, JSON.stringify(watchlist)); } catch (e) { /* storage blocked */ }
+}
+function isFaved(id) { return watchlist.some(e => e.id === id); }
+
+function starHTML(id) {
+  const on = isFaved(id);
+  return `<span class="fav-star${on ? ' on' : ''}" data-fav="${esc(id)}" role="button" aria-label="${on ? 'Remove from watchlist' : 'Add to watchlist'}">${on ? '⭐' : '☆'}</span>`;
+}
+
+/* Stars live inside tappable rows (which are <button>s), so their own
+ * click handler must stop the click from bubbling into the row's
+ * open-the-check handler. The listener sits on the star itself — the
+ * deepest element — so it always fires before the row's handler. */
+function wireStars(root) {
+  if (!root) return;
+  root.querySelectorAll('.fav-star').forEach(el => el.addEventListener('click', ev => {
+    ev.stopPropagation();
+    ev.preventDefault();
+    const coin = state.index.get(el.dataset.fav);
+    if (coin) toggleFav(coin);
+    else removeFav(el.dataset.fav); // stale entry: un-starring must still work
+  }));
+}
+
+/* Re-render every star on the page from the store — called after any
+ * toggle so all surfaces stay in sync. */
+function syncStars() {
+  document.querySelectorAll('.fav-star').forEach(el => {
+    const on = isFaved(el.dataset.fav);
+    el.textContent = on ? '⭐' : '☆';
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-label', on ? 'Remove from watchlist' : 'Add to watchlist');
+  });
+  const fb = document.getElementById('fav-btn');
+  if (fb && state.current) {
+    const on = isFaved(state.current.id);
+    fb.textContent = on ? '⭐' : '☆';
+    fb.classList.toggle('on', on);
+    fb.setAttribute('aria-label', on ? 'Remove from watchlist' : 'Add to watchlist');
+  }
+}
+
+function toggleFav(coin) {
+  if (!coin || !coin.id) return;
+  if (isFaved(coin.id)) { removeFav(coin.id); return; }
+  if (watchlist.length >= WL_CAP) {
+    toast(`⭐ Your watchlist is full (${WL_CAP} tokens) — remove one to add another.`);
+    return;
+  }
+  const s = coin._score || S.survivalScore(coin);
+  watchlist.unshift({
+    id: coin.id, symbol: coin.symbol || '', name: coin.name || coin.symbol || coin.id,
+    image: coin.image || '', score: s.total, verdict: s.verdict, addedAt: Date.now(),
+  });
+  saveWatchlist();
+  syncStars();
+  renderWatchlist();
+  toast('⭐ Added to your watchlist');
+}
+
+function removeFav(id) {
+  const i = watchlist.findIndex(e => e.id === id);
+  if (i < 0) return;
+  watchlist.splice(i, 1);
+  saveWatchlist();
+  syncStars();
+  renderWatchlist();
+  toast('☆ Removed from your watchlist');
+}
+
+function renderWatchlist() {
+  const box = $('#watch-list');
+  if (!box) return;
+  if (!watchlist.length) {
+    box.innerHTML = `<p class="watch-empty">No favorites yet — tap ☆ on any token to keep an eye on it here. 👀</p>`;
+    return;
+  }
+  box.innerHTML = watchlist.map(e => {
+    const c = state.index.get(e.id);
+    if (c) {
+      const v = S.VERDICTS[c._score.verdict];
+      const d = c._score.total - e.score;
+      const delta = d > 0
+        ? `<span class="wl-delta up">↑ +${d} since added</span>`
+        : d < 0
+          ? `<span class="wl-delta down">↓ ${d} since added</span>`
+          : `<span class="wl-delta flat">— unchanged</span>`;
+      return `<button type="button" class="wl-row" data-id="${esc(c.id)}">
+        <img src="${esc(c.image)}" alt="" loading="lazy" data-letter="${esc((c.symbol || '?').slice(0, 1).toUpperCase())}" data-color="${v.color}">
+        <span class="mkt-main"><span class="tname">${esc(c.name)}</span><span class="tsym">${esc(c.symbol.toUpperCase())} · ${fmtPrice(c.current_price)} · ${pct(c.price_change_percentage_24h)} 24h</span></span>
+        <span class="wl-right"><span class="wl-score" style="color:${v.color}">${c._score.total}</span><span class="wl-vlabel" style="color:${v.color}">${v.emoji} ${v.label}</span>${delta}</span>
+        ${starHTML(c.id)}
+      </button>`;
+    }
+    // Not in the current data: keep the row with the last known score
+    // rather than silently dropping a token the user chose to watch.
+    const v = S.VERDICTS[e.verdict] || { label: e.verdict || 'Unknown', emoji: '•', color: '#888888' };
+    const img = e.image || letterAvatar((e.symbol || '?').slice(0, 1).toUpperCase(), v.color);
+    return `<button type="button" class="wl-row stale" data-id="${esc(e.id)}">
+      <img src="${esc(img)}" alt="" loading="lazy" data-letter="${esc((e.symbol || '?').slice(0, 1).toUpperCase())}" data-color="${v.color}">
+      <span class="mkt-main"><span class="tname">${esc(e.name)}</span><span class="tsym">${esc((e.symbol || '').toUpperCase())} · not in current data</span></span>
+      <span class="wl-right"><span class="wl-score" style="color:${v.color}">${e.score}</span><span class="wl-vlabel" style="color:${v.color}">${v.emoji} ${v.label}</span><span class="wl-delta flat">last known score</span></span>
+      ${starHTML(e.id)}
+    </button>`;
+  }).join('');
+  box.querySelectorAll('.wl-row').forEach(el => el.addEventListener('click', () => {
+    const c = state.index.get(el.dataset.id);
+    if (c) showResult(c, { scroll: true });
+    else toast('😕 That token is not in the current data right now.');
+  }));
+  wireStars(box);
 }
 
 /* ---------------- Social Pulse ----------------
@@ -450,6 +625,7 @@ function showResult(coin, opts = {}) {
       <img src="${esc(coin.image)}" alt="" data-letter="${esc((coin.symbol || '?').slice(0, 1).toUpperCase())}" data-color="${v.color}">
       <div><div class="name">${esc(coin.name)}</div>
       <div class="meta">${esc(coin.symbol.toUpperCase())} · ${fmtPrice(coin.current_price)} · ${pct(coin.price_change_percentage_24h)} today</div></div>
+      <button id="fav-btn" class="fav-btn${isFaved(coin.id) ? ' on' : ''}" type="button" aria-label="${isFaved(coin.id) ? 'Remove from watchlist' : 'Add to watchlist'}">${isFaved(coin.id) ? '⭐' : '☆'}</button>
     </div>
     <div id="ca-slot">${caHTML(coin)}</div>
     <div class="gauge-wrap">
@@ -505,6 +681,9 @@ function showResult(coin, opts = {}) {
   $('#share-x').href = xIntentUrl(coin);
   $('#share-x').addEventListener('click', shareToX);
   $('#save-card').addEventListener('click', saveCardImage);
+  const favBtn = $('#fav-btn');
+  if (favBtn) favBtn.addEventListener('click', () => toggleFav(coin));
+  renderWatchlist(); // a live-searched favorite may have just joined the index
   wireCaRow();
   initChart(coin);
   renderCardPreview(coin);
@@ -879,4 +1058,5 @@ function mktPagerNav(dir) {
 $('#mkt-prev').addEventListener('click', () => { if (state.mktPage > 1) mktPagerNav(-1); });
 $('#mkt-next').addEventListener('click', () => mktPagerNav(1));
 initTheme();
+renderWatchlist(); // stored favorites render immediately; ingest() refreshes their scores
 boot();

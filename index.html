@@ -43,6 +43,12 @@
 <main>
   <section id="result" class="result" hidden></section>
 
+  <section class="watch" id="watchlist">
+    <h2>⭐ My Watchlist</h2>
+    <p class="sub">Your favorite tokens, watched for score moves since the day you added them. Saved only on this device — no account needed.</p>
+    <div id="watch-list" class="watch-list"></div>
+  </section>
+
   <section class="top">
     <h2>🏆 Today's strongest survivors</h2>
     <p class="sub">The highest-scoring Solana launchpad tokens right now. Tap one to see its check.</p>
@@ -54,6 +60,7 @@
     <p class="sub" id="markets-sub">Loading market lists…</p>
     <div class="tabs" role="tablist" aria-label="Market lists">
       <button type="button" class="tab active" data-tab="top100" role="tab" aria-selected="true">Top 100</button>
+      <button type="button" class="tab" data-tab="new" role="tab" aria-selected="false">🆕 New</button>
       <button type="button" class="tab" data-tab="gainers" role="tab" aria-selected="false">🚀 Gainers</button>
       <button type="button" class="tab" data-tab="losers" role="tab" aria-selected="false">📉 Losers</button>
     </div>

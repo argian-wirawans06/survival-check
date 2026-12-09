@@ -257,6 +257,48 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .notfound { text-align: center; color: var(--muted); padding: 18px 8px; font-weight: 600; }
 
+/* ---------- Watchlist ---------- */
+.watch-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.watch-empty {
+  margin: 0; text-align: center; color: var(--muted); font-weight: 600;
+  background: var(--card); border: 2px dashed var(--line); border-radius: 16px;
+  padding: 18px 14px;
+}
+.wl-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; text-align: left;
+  background: var(--card); border: 2px solid var(--line-card); border-radius: 16px;
+  padding: 10px 12px; cursor: pointer; box-shadow: var(--shadow-soft);
+  font: inherit; color: var(--ink);
+}
+.wl-row:active { transform: scale(.99); }
+.wl-row img { width: 32px; height: 32px; border-radius: 50%; background: var(--img-bg); flex: none; }
+.wl-row.stale { opacity: .78; }
+.wl-right { margin-left: auto; flex: none; text-align: right; display: flex; flex-direction: column; }
+.wl-score { font-weight: 900; font-size: 1.15rem; line-height: 1.1; }
+.wl-vlabel { font-size: .72rem; font-weight: 800; }
+.wl-delta { font-size: .74rem; font-weight: 800; margin-top: 1px; white-space: nowrap; }
+.wl-delta.up { color: var(--up); }
+.wl-delta.down { color: var(--down); }
+.wl-delta.flat { color: var(--muted); font-weight: 700; }
+/* Star toggles: on rows they sit inside the tappable row button (their
+ * own click handler stops propagation); on the result card the star is
+ * a round button of its own in the token head. */
+.fav-star {
+  flex: none; font-size: 1.25rem; line-height: 1; padding: 6px 2px 6px 6px;
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+}
+.fav-star:not(.on) { opacity: .45; }
+.fav-star:active { transform: scale(1.25); }
+.token-head > div { flex: 1; min-width: 0; }
+.fav-btn {
+  margin-left: auto; flex: none; width: 46px; height: 46px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--card); border: 2px solid var(--save-border);
+  font-size: 1.3rem; line-height: 1; cursor: pointer; padding: 0;
+}
+.fav-btn.on { border-color: var(--sun); background: var(--hover); }
+.fav-btn:active { transform: scale(.92); }
+
 /* ---------- Top survivors ---------- */
 .top-list { display: grid; gap: 10px; }
 .top-card {
@@ -298,6 +340,7 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 .mkt-main .tname { font-weight: 800; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mkt-main .tsym { color: var(--muted); font-weight: 700; font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mkt-right { margin-left: auto; flex: none; text-align: right; display: flex; flex-direction: column; }
+.new-badge { font-weight: 900; color: var(--violet); letter-spacing: .02em; }
 .mkt-big { font-weight: 900; font-size: 1rem; line-height: 1.15; }
 .mkt-big.up { color: var(--up); }
 .mkt-big.down { color: var(--down); }
@@ -325,6 +368,7 @@ footer .fineprint { font-size: .8rem; }
 @media (min-width: 640px) {
   .hero { padding-top: 44px; }
   .top-list { grid-template-columns: 1fr 1fr; }
+  .watch-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mkt-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gauge { width: 230px; height: 230px; }
 }

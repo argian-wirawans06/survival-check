@@ -1,5 +1,63 @@
 # BUILD LOG — Survival Check (Long Tail Track C: Consumer Apps)
 
+## 2026-12-09 — ⭐ Watchlist + 🆕 New Listings tab (Ren's picks)
+
+Two more of Ren's requests in one cycle:
+
+- **⭐ My Watchlist — favorite tokens you can monitor.** Ren picked
+  this from the idea list ("Watchlist token favorit yang bisa
+  dipantau"). A ☆/⭐ toggle sits on the result card (round button in
+  the token head) and as a small star on every top-10 card and market
+  row — starring a row favorites it *without* opening its check (the
+  star's own handler stops propagation). One shared store keeps every
+  surface in sync. Favorites persist in `localStorage`
+  (`sc-watchlist`: CoinGecko id, symbol, name, score + verdict band
+  at add time, timestamp — plus the logo URL so stale rows still
+  render); no account, nothing leaves the device. The **⭐ My
+  Watchlist** section sits between the result card and the Top
+  survivors: each row shows the token's *current* score + verdict
+  chip (recomputed from the live index like everywhere else), current
+  price + 24h change, and the monitoring delta — **↑ +N since added**
+  (green) / **↓ −N since added** (red) / **— unchanged**. Rows tap
+  through to the full check, chart included. Edge cases: a favorited
+  token that drops out of refreshed data keeps its row with the last
+  known score and a "not in current data" note (and can still be
+  unstarred); the list caps at **50** with a toast explaining why a
+  51st star was refused; an empty list shows a friendly "No favorites
+  yet — tap ☆ on any token…" one-liner (the section stays visible so
+  the feature is discoverable).
+- **🆕 New Listings tab** in Explore, next to Top 100 (Ren: "di
+  barisan top 100"). Content: tokens with **≤30 days on the market**,
+  youngest first — **66 of the 221** tracked tokens in the current
+  snapshot qualify, so the tab paginates to 4 pages on the shared
+  pager. Each row carries a 🆕 NEW badge and an age label ("3d on
+  market"; under a day reads "today"), plus the usual score and a
+  working star. If fewer than 10 tokens ever qualify, the tab falls
+  back to the 20 youngest so it never sits near-empty. **Honesty
+  note:** CoinGecko's markets data carries no launch date, so "age"
+  is days since the token's all-time-low date (`atl_date`) — the
+  exact same field and computation the Survival Score's track-record
+  component already uses (`_score.ageDays` in scoring.js) — and the
+  tab's sub-label says so in plain words. No fetcher change was
+  needed: the snapshot already stores `atl_date` for every token.
+- **Verification:** `scripts/verify.py` grew 39 checks. Watchlist:
+  empty state, star from the result card (entry persisted with the
+  add-time score/verdict/timestamp), row showing current score +
+  "— unchanged", star sync across card/top-10/market rows, starring
+  a market row without opening its check, persistence across reload,
+  unstar from a row, delta math against seeded fixtures (stored 0 →
+  "↑ +78 since added" green; stored 100 → "↓ −23 since added" red),
+  row tap opening the check with its chart, the stale-token row
+  (last known score + note, no bogus check on tap, still
+  unstarrable), the 50-cap refusal + toast, and a 390px mobile pass.
+  New tab: 4 tabs present, first page of 20 with pager, honest
+  sub-label, 🆕 badge, youngest-first order verified across **all
+  66 rows / 4 pages**, last-page Next disabled, star + row tap from
+  the New tab, mobile render without overflow. **119/119 default,
+  127/127 dark, 127/127 light — zero JS errors.** New screenshots:
+  `shots/watchlist-desktop.png`, `shots/watchlist-mobile.png`
+  (visually inspected).
+
 ## 2026-12-09 — Price chart (canvas candles) + market-list pagination (Ren's asks)
 
 Two of Ren's requests in one cycle:

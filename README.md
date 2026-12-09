@@ -25,19 +25,52 @@ style in both themes.
 
 > Scores are data signals, not financial advice.
 
+## My Watchlist
+
+A **⭐ My Watchlist** section sits between the result card and the top
+survivors. Tap the ☆ on any result card — or the small star on any row
+of the top-10 strip and the market lists — and the token joins your
+watchlist. Each row shows the token's **current** Survival Score and
+verdict chip, its current price and 24h change, and the monitoring
+delta that is the point of the feature: **how far the score has moved
+since you added it** ("↑ +4 since added" in green, "↓ −3 since added"
+in red, "— unchanged"). Tapping a row opens the token's full check,
+chart included. The star is one shared state, so the card, the lists
+and the watchlist itself never disagree.
+
+Favorites live only in the browser's `localStorage` (`sc-watchlist`:
+CoinGecko id, symbol, name, score + verdict band at add time, and the
+timestamp) — no account, nothing leaves the device. A favorited token
+that later drops out of the refreshed data is **not** dropped from
+the list: its row stays with the last known score and a "not in
+current data" note. The list is capped at **50** tokens; a 51st star
+explains the cap with a toast instead of failing silently. With no
+favorites, the section shows a friendly one-liner inviting a first
+star.
+
 ## Explore the market
 
-Below the top survivors, three tabbed lists over the **tracked set**
+Below the top survivors, four tabbed lists over the **tracked set**
 (the ~220 Solana tokens in the snapshot — the labels say so; these are
-not whole-market lists): **Top 100** by market cap, **🚀 Gainers** and
-**📉 Losers** (biggest 24h price moves, top 15 each). Every row shows
-the token's price, its Survival Score, and — on the mover tabs — its
-24h change with an explicit "24h" label. Tapping any row runs that
-token's check. The lists are **paginated — 20 tokens per page** with
-pill **Back / Next** buttons and a "Page 1 of 5" indicator (ranks stay
-global across pages); the 15-row mover tabs fit on a single page, so
-the pager hides itself there. The list stays on your page when you
-scroll back to it after opening a check.
+not whole-market lists): **Top 100** by market cap, **🆕 New**,
+**🚀 Gainers** and **📉 Losers** (biggest 24h price moves, top 15
+each). Every row shows the token's price, its Survival Score, and —
+on the mover tabs — its 24h change with an explicit "24h" label.
+Tapping any row runs that token's check. The lists are **paginated —
+20 tokens per page** with pill **Back / Next** buttons and a "Page 1
+of 5" indicator (ranks stay global across pages); the 15-row mover
+tabs fit on a single page, so the pager hides itself there. The list
+stays on your page when you scroll back to it after opening a check.
+
+The **🆕 New** tab lists the youngest tokens in the tracked set —
+tokens with **≤30 days on the market**, youngest first (if fewer than
+10 ever qualify, it falls back to the 20 youngest). Each row carries
+a 🆕 NEW badge and an age label ("3d on market"). One honesty note,
+also printed in the tab's own sub-label: CoinGecko's markets data has
+no launch date, so "age" here is **days since the token's all-time
+low** (`atl_date`) — the exact same track-record basis the Survival
+Score itself uses. In the current snapshot, **66 of 221** tracked
+tokens qualify.
 
 ## Price chart
 
@@ -171,8 +204,9 @@ node scripts/serve.mjs            # http://localhost:4174
 ## Files
 
 - `index.html` / `styles.css` / `app.js` — the app (search, gauge,
-  canvas price chart, Why?, Social Pulse, top-10 survivors, paginated
-  market lists, CA row, share card generator + inline preview)
+  canvas price chart, Why?, Social Pulse, localStorage watchlist,
+  top-10 survivors, paginated market lists, CA row, share card
+  generator + inline preview)
 - `scoring.js` — scoring engine + consumer explanation layer (Node + browser)
 - `config.js` — public config (`appUrl` = the live Cloudflare Pages URL)
 - `scripts/fetch-snapshot.mjs` (markets + Social Pulse + mint
@@ -191,13 +225,17 @@ against real data: home render, ZEREBRO search, gauge animation, all five
 explanations, the Social Pulse panel (real handle + verdict chip, the
 no-data state), the Share on X intent link (encoded token, verdict,
 score, app URL, and Socials line), the share-card PNG download, top-10
-tap, the market lists (Top 100 / Gainers / Losers) with pagination
-(20 rows/page, Back/Next, indicator, disabled states, rank continuity),
-the price chart (OHLC route-mocked with fixture candles — the sandbox
-has no egress to api.coingecko.com — asserting drawn-candle counts per
-range, the range toggle's `days` parameter, cache hits, painted
-green/red pixels, and the aborted-request failure path), the CA row
-(truncated mint, Copy, Jupiter link, hidden when no mint), the
-share-card inline preview, and the 390px mobile layout in both
-themes. Latest run: **80/80 checks passed** (88/88 per theme run) —
-see BUILD_LOG.md.
+tap, the market lists (Top 100 / 🆕 New / Gainers / Losers) with pagination
+(20 rows/page, Back/Next, indicator, disabled states, rank continuity;
+the New tab additionally asserts youngest-first order across all
+pages, the 🆕 badge, and the ≤30d total), the watchlist (star from
+card and rows, localStorage persistence across reload, delta math
+against seeded fixtures, stale-token rows, the 50-entry cap, the
+empty state), the price chart (OHLC route-mocked with fixture
+candles — the sandbox has no egress to api.coingecko.com — asserting
+drawn-candle counts per range, the range toggle's `days` parameter,
+cache hits, painted green/red pixels, and the aborted-request
+failure path), the CA row (truncated mint, Copy, Jupiter link,
+hidden when no mint), the share-card inline preview, and the 390px
+mobile layout in both themes. Latest run: **119/119 checks passed**
+(127/127 per theme run) — see BUILD_LOG.md.
