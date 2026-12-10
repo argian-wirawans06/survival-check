@@ -8,8 +8,8 @@ own accounts (@SangkutersCry on X). Just copy, attach the screenshot
 (see the note at the bottom), and post.
 
 Data point used below is real, from the snapshot refreshed
-2026-12-07 22:06 WIB: today's #1 survivor is **Zerebro (ZEREBRO),
-Survival Score 78/100 — "Built to last 💪"**.
+2026-12-10 11:51 WIB: today's #1 survivor is **Zerebro (ZEREBRO),
+Survival Score 80/100 — "Built to last 💪"**.
 
 ---
 
@@ -56,7 +56,7 @@ Ever wondered if a Solana token is actually built to last — or just one bad we
 
 Survival Check gives any Solana token a Survival Score from 0–100 and explains WHY in plain words: trading activity, size, track record, momentum stability, and resilience. No charts degree needed.
 
-🏆 Today's strongest survivor: Zerebro (ZEREBRO) — 78/100, "Built to last 💪"
+🏆 Today's strongest survivor: Zerebro (ZEREBRO) — 80/100, "Built to last 💪"
 
 Check your token (and share your verdict card with the group):
 👉 https://survival-check.pages.dev
@@ -73,7 +73,7 @@ Pernah mikir gak, token Solana yang kamu pegang itu beneran kuat — atau tingga
 
 Survival Check kasih skor 0–100 buat token Solana apa aja dan jelasin ALASANNYA pakai bahasa sehari-hari: aktivitas trading, ukuran, rekam jejak, stabilitas momentum, sama ketahanan. Gak perlu bisa baca chart.
 
-🏆 Survivor terkuat hari ini: Zerebro (ZEREBRO) — 78/100, "Built to last 💪"
+🏆 Survivor terkuat hari ini: Zerebro (ZEREBRO) — 80/100, "Built to last 💪"
 
 Cek token kamu (terus share kartu vonisnya ke grup):
 👉 https://survival-check.pages.dev
@@ -91,7 +91,7 @@ refreshing the snapshot so the numbers stay honest).
 ```
 Today's strongest survivor on Survival Check 🏆
 
-Zerebro ($ZEREBRO) — Survival Score 78/100
+Zerebro ($ZEREBRO) — Survival Score 80/100
 Verdict: Built to last 💪
 
 Real trading activity, months of track record, and it hasn't collapsed from its peak. Most new tokens can't say any of that.
@@ -105,7 +105,7 @@ https://survival-check.pages.dev
 ```
 Survivor terkuat hari ini di Survival Check 🏆
 
-Zerebro ($ZEREBRO) — Survival Score 78/100
+Zerebro ($ZEREBRO) — Survival Score 80/100
 Vonis: Built to last 💪
 
 Aktivitas trading beneran, rekam jejak berbulan-bulan, dan harganya gak ambruk dari puncak. Kebanyakan token baru gak bisa bilang gitu.
