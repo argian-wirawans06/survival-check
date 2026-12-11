@@ -1,8 +1,11 @@
-# 🛟 Survival Check
+# Survival Check
 
 **Is this Solana token built to last — or about to die?**
 
 🔗 **Live demo: https://survival-check.pages.dev**
+
+🎬 **Demo video (80 seconds):** <!-- TODO: paste the YouTube link here before submitting -->
+_(link to be added — video recorded, upload in progress)_
 
 Survival Check is a mobile-first consumer web app that gives any Solana
 token a friendly **Survival Score (0–100)** and explains it in plain words —
@@ -24,6 +27,16 @@ preference. The saved share-card PNG keeps one fixed light branded
 style in both themes.
 
 > Scores are data signals, not financial advice.
+
+## Screenshots
+
+| Home (mascot hero + sea framing) | Result card — gauge, candle chart, Social Pulse |
+|---|---|
+| ![Home](docs/screenshots/home-hero.jpg) | ![Result card](docs/screenshots/result-card-chart.jpg) |
+
+| Watchlist with score-delta monitoring | Mobile home |
+|---|---|
+| ![Watchlist](docs/screenshots/watchlist.jpg) | ![Mobile](docs/screenshots/mobile-home.jpg) |
 
 ## My Watchlist
 
@@ -188,25 +201,84 @@ that aren't in the snapshot get a best-effort fallback lookup from
 DexScreener's free API (official socials on the token's top Solana
 pair); anything less than a clean match degrades to the no-data state.
 
-## How it runs
+## How CoinGecko API is used
 
-Zero dependencies — a static site plus a small Node snapshot fetcher,
-mirroring the proven Track A architecture:
+All market and social data in Survival Check comes from the
+[CoinGecko API](https://www.coingecko.com/en/api), in a
+**snapshot-first** architecture:
 
-- `scripts/fetch-snapshot.mjs` refreshes `data/snapshot.json` from the
-  CoinGecko Pro API. The API key is **server-side only**: it is read at
-  fetch time from the environment or the Track A project's local `.env`,
-  is never copied into this repo, and is never sent to the browser.
-- The browser app is **snapshot-first** (instant load, works even when the
-  public API is rate-limited), then refreshes live from the **keyless**
-  public CoinGecko API. Search covers ~220 Solana tokens from the snapshot
-  instantly; anything else is looked up live via keyless `/search` +
-  `/coins/markets`.
+- **Server-side snapshot** (`scripts/fetch-snapshot.mjs`, Node): builds
+  `data/snapshot.json` (~220 tracked Solana tokens) from
+  `GET /coins/markets` across the `pump-fun`, `solana-ecosystem` and
+  `solana-meme-coins` categories (price, market cap, 24h volume,
+  7d change, ATH/ATL + dates — the raw inputs of the five score
+  signals), then enriches each token via `GET /coins/{id}` for its
+  official X/Telegram/website links, Solana mint address
+  (`platforms.solana`) and community data (Social Pulse). With a
+  CoinGecko Pro key (`COINGECKO_API_KEY`, see `.env.example`) it calls
+  `pro-api.coingecko.com` with the `x-cg-pro-api-key` header; without
+  one it uses the keyless public API with slower spacing. The key is
+  read at fetch time only — never committed, never sent to the browser.
+- **Browser, keyless**: the app loads the bundled snapshot instantly
+  (works even when the public API is rate-limited), then refreshes
+  prices live from the keyless public API (`GET /coins/markets`).
+  Tokens outside the snapshot are looked up live via `GET /search` +
+  `GET /coins/markets` and scored on the spot. The price chart fetches
+  `GET /coins/{id}/ohlc` on demand (24H/7D/30D), cached per token+range.
+- **Attribution**: every surface that shows CoinGecko data credits it —
+  the page footer ("Data provided by CoinGecko", linked), the live
+  status line, and the shareable verdict-card PNG ("Data: CoinGecko").
+
+## How Solana is used
+
+Survival Check is built specifically for the **Solana long tail**: the
+thousands of launchpad/meme tokens (Pump.fun and friends) where most
+tokens quietly die within weeks and ordinary holders have no plain
+language way to judge what they bought.
+
+- **Token universe**: Solana-ecosystem, Pump.fun and Solana meme-coin
+  categories from CoinGecko, deduplicated to ~220 tracked tokens,
+  each carrying its verified **Solana mint address**
+  (`platforms.solana`, base58-validated — never guessed).
+- **Survival Score (0–100)**: five transparent signals tuned for
+  long-tail tokens — trading activity (24h volume vs market cap, 25),
+  size/maturity (log market cap, 20), track record (time since
+  all-time low, 20), momentum stability (7d move, crashes and
+  blow-off tops penalised, 20), resilience (distance from ATH +
+  daily range, 15). Bands: 70+ Built to last · 50–69 Holding on ·
+  30–49 Fragile · <30 Critical. The same methodology powers our
+  Track A dashboard and Track B Telegram agent.
+- **Solana-native actions**: one-tap Copy CA for the mint, and a
+  **Buy on Jupiter** deep link (SOL → token prefilled on jup.ag).
+  The app never connects a wallet and never handles a trade — it is
+  a read-only consumer lens on Solana tokens.
+
+## Setup
+
+Zero dependencies — a static site plus a small Node snapshot fetcher.
+You need **Node.js 18+**; there is nothing to `npm install`.
 
 ```bash
-node scripts/fetch-snapshot.mjs   # refresh bundled data (optional)
+git clone https://github.com/argian-wirawans06/survival-check.git
+cd survival-check
+
+# 1. Run it (serves the bundled snapshot, refreshes live in-browser)
 node scripts/serve.mjs            # http://localhost:4174
+
+# 2. (Optional) Refresh the bundled snapshot with fresh CoinGecko data.
+#    Works keyless; a Pro key makes it faster. See .env.example —
+#    copy it to .env or export the variable. Never commit a real key.
+cp .env.example .env              # then fill in COINGECKO_API_KEY
+node scripts/fetch-snapshot.mjs   # rewrites data/snapshot.json
+
+# 3. (Optional) Run the verification suite (Playwright + headless Chrome)
+python3 scripts/verify.py
 ```
+
+**Deploy:** the live site is a static deploy on **Cloudflare Pages**
+(https://survival-check.pages.dev) — pushes to `main` auto-deploy.
+Any static host works: serve the repo root as-is; `config.js` holds
+the public `appUrl` used in share links.
 
 ## Files
 
@@ -223,7 +295,38 @@ node scripts/serve.mjs            # http://localhost:4174
 - `data/snapshot.json` — bundled market + social snapshot (public data only)
 - `data/social-history.json` — X follower-count history (last 30 points
   per token), appended by the fetcher
+- `.env.example` — documented environment variables (placeholder only)
+- `docs/screenshots/` — README screenshots
 - `shots/`, `shots-live/` — verification screenshots
+
+## What was built from 1 Dec onwards
+
+Survival Check is a new project built entirely inside the hackathon
+window (first commit 7 Dec 2026; nothing pre-existed except the
+shared Survival Score methodology, also created for this hackathon):
+
+- **7 Dec** — v1: Survival Score engine + consumer explanation layer,
+  search, animated gauge + verdicts, share-to-X flow, top-survivors
+  strip; deployed to Cloudflare Pages (survival-check.pages.dev);
+  **Social Pulse** panel (X/Telegram/website presence verdicts)
+- **8 Dec** — light/dark themes; Explore market lists (Top 100 /
+  Gainers / Losers); contract-address row with Copy + Buy on Jupiter;
+  share card image carried into X (Web Share on mobile, intent +
+  auto-download on desktop); final share-text format (cashtag +
+  project @handle, fits 280 chars)
+- **9 Dec** — canvas **candlestick chart** (24H/7D/30D, keyless OHLC);
+  **pagination** (20/page); **⭐ Watchlist** with score-delta
+  monitoring; **🆕 New Listings** tab; unified 920px page width;
+  full token names never ellipsized
+- **10–11 Dec** — daily snapshot refreshes; gecko **mascot hero
+  banner** (Solana-coin edition) + favicon; desktop **sea framing**
+  (blurred ocean backdrop, bordered panel); 80-second demo video
+
+## Attribution
+
+Market and social data provided by
+[CoinGecko](https://www.coingecko.com). Survival Check is an
+independent hackathon project and is not affiliated with CoinGecko.
 
 ## Verification
 
@@ -244,5 +347,5 @@ drawn-candle counts per range, the range toggle's `days` parameter,
 cache hits, painted green/red pixels, and the aborted-request
 failure path), the CA row (truncated mint, Copy, Jupiter link,
 hidden when no mint), the share-card inline preview, and the 390px
-mobile layout in both themes. Latest run: **119/119 checks passed**
-(127/127 per theme run) — see BUILD_LOG.md.
+mobile layout in both themes. Latest run: **132/132 checks passed**
+— see BUILD_LOG.md.
