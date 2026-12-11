@@ -666,9 +666,9 @@ function showResult(coin, opts = {}) {
     <div id="social-pulse">${socialPulseHTML(coin)}</div>
     <div class="share">
       <a id="share-x" class="share-x" href="#" target="_blank" rel="noopener">𝕏 Share on X</a>
-      <button id="save-card" class="save-card" type="button">🖼️ Save card image</button>
+      <button id="save-card" class="save-card" type="button">Save card image</button>
       <p class="hint">Tip: attach the saved card image to your post for more reach.</p>
-      <p class="hint share-fallback-hint" id="share-fallback-hint" hidden>🖼️ Card image saved — in the X tab that just opened, tap the 🖼 icon to attach it.</p>
+      <p class="hint share-fallback-hint" id="share-fallback-hint" hidden>Card image saved — in the X tab that just opened, tap the image icon to attach it.</p>
     </div>
     <div class="card-preview" id="card-preview" hidden>
       <div id="card-slot"></div>
@@ -724,12 +724,39 @@ async function drawShareCard(coin) {
   x.strokeStyle = v.color; x.lineWidth = 10;
   roundRect(x, 40, 40, W - 80, H - 80, 36); x.stroke();
   // Token avatar: try the real logo, fall back to a letter badge.
+  // Two traps make the naive crossOrigin load fail in real browsers
+  // (Ren's PONKE card showed the letter, 2026-12-11):
+  //  1. coin-images.coingecko.com sends Access-Control-Allow-Origin
+  //     only when the request carries an Origin header. The page's
+  //     plain <img> loads the logo first (no CORS), caching a response
+  //     WITHOUT the header; the canvas load then reuses that cache
+  //     entry and fails the CORS check. A cache-busting query param
+  //     forces a fresh fetch that does carry Origin + ACAO.
+  //  2. assets.coingecko.com never sends ACAO at all, so URLs on that
+  //     host are rewritten to coin-images (same paths, CORS-enabled).
   let drew = false;
   if (coin.image) {
-    try {
-      const img = await loadImage(coin.image);
-      x.save(); x.beginPath(); x.arc(150, 150, 52, 0, 7); x.clip(); x.drawImage(img, 98, 98, 104, 104); x.restore(); drew = true;
-    } catch (e) { /* fall through to letter badge */ }
+    for (const src of logoCandidates(coin.image)) {
+      try {
+        const img = await loadImage(src);
+        x.save();
+        x.beginPath(); x.arc(150, 150, 52, 0, 7); x.clip();
+        x.fillStyle = '#ffffff'; x.fillRect(98, 98, 104, 104);
+        // Cover-crop so non-square logos are not stretched.
+        const iw = img.naturalWidth || 104, ih = img.naturalHeight || 104;
+        const scale = Math.max(104 / iw, 104 / ih);
+        const dw = iw * scale, dh = ih * scale;
+        x.drawImage(img, 150 - dw / 2, 150 - dh / 2, dw, dh);
+        x.restore();
+        // Subtle ring so pale/transparent logos still read as an avatar.
+        x.save();
+        x.strokeStyle = v.color; x.lineWidth = 5;
+        x.beginPath(); x.arc(150, 150, 49.5, 0, 7); x.stroke();
+        x.restore();
+        drew = true;
+        break;
+      } catch (e) { /* try the next candidate, then the letter badge */ }
+    }
   }
   if (!drew) {
     x.fillStyle = v.color; x.beginPath(); x.arc(150, 150, 52, 0, 7); x.fill();
@@ -784,6 +811,20 @@ function drawLifebuoy(x, cx, cy, r) {
 }
 function roundRect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
 function truncate(t, n) { return t.length > n ? t.slice(0, n - 1) + '…' : t; }
+/* Candidate URLs for the canvas logo load, best first: CORS host +
+ * cache-bust, then the original + cache-bust, then the original as-is.
+ * Duplicates removed; non-URL values pass through untouched. */
+function logoCandidates(src) {
+  const bust = u => u + (u.includes('?') ? '&' : '?') + 'sc-cors=1';
+  const out = [];
+  try {
+    const u = new URL(src);
+    if (u.hostname === 'assets.coingecko.com') u.hostname = 'coin-images.coingecko.com';
+    out.push(bust(u.toString()));
+  } catch (e) { /* not an absolute URL — fall through */ }
+  out.push(bust(src), src);
+  return [...new Set(out)];
+}
 function loadImage(src) {
   return new Promise((res, rej) => {
     const img = new Image();
@@ -801,8 +842,11 @@ function loadImage(src) {
  * the verdict, pre-written. X intent URLs CANNOT attach media, so:
  *  - Mobile only: Web Share API with the card PNG as a File — the OS
  *    share sheet hands image + text to the X app.
- *  - Desktop: ALWAYS the fallback — open the X intent AND download the
- *    PNG AND show a hint, so the user can attach it in the composer.
+ *  - Desktop: X intent URLs cannot attach media, so the closest flow
+ *    (Ren, 2026-12-11: "harusnya gambarnya langsung ikut ke X") is to
+ *    copy the card PNG to the clipboard, then open the intent — one
+ *    Ctrl+V in the composer attaches it. If the clipboard write is
+ *    unsupported or fails, fall back to auto-downloading the PNG.
  * The device gate matters (regression, 2026-12-08): desktop Chrome DOES
  * report canShare({files}) === true, but its "share sheet" is the
  * Windows OS sheet (My Phone, OneNote, WhatsApp…) with no X target —
@@ -881,19 +925,45 @@ async function shareToX(ev) {
       // anything else: fall through to the intent fallback below
     }
   }
-  // Fallback (all desktops, plus mobile without file sharing): intent tab
-  // + automatic PNG download + attach hint. This runs synchronously out
-  // of the click, so the window.open stays inside the user-gesture
-  // window (no popup block).
-  window.open(xIntentUrl(coin), '_blank', 'noopener');
+  // Desktop (plus mobile without file sharing): copy the card PNG to
+  // the clipboard BEFORE opening the intent tab — clipboard.write
+  // needs this document focused, and the new tab would steal focus.
+  // Card generation is fast (the logo is already cached from the
+  // preview), so the window.open still lands inside the browser's
+  // transient-activation window and is not popup-blocked.
+  let blob = null, copied = false;
   try {
-    const blob = await cardBlob(coin);
-    if (blob) {
+    blob = await cardBlob(coin);
+    if (blob) { await copyPngToClipboard(blob); copied = true; }
+  } catch (e) { /* clipboard unsupported/denied — download fallback below */ }
+  window.open(xIntentUrl(coin), '_blank', 'noopener');
+  if (blob) {
+    const hint = document.getElementById('share-fallback-hint');
+    if (copied) {
+      if (hint) {
+        hint.textContent = 'Card image copied — in the X tab that just opened, press Ctrl+V to attach it.';
+        hint.hidden = false;
+      }
+    } else {
       downloadBlob(blob, cardFilename(coin));
-      const hint = document.getElementById('share-fallback-hint');
-      if (hint) hint.hidden = false;
+      if (hint) {
+        hint.textContent = 'Card image saved — in the X tab that just opened, tap the image icon to attach it.';
+        hint.hidden = false;
+      }
     }
-  } catch (e) { /* intent still opened; the Save button remains available */ }
+  }
+}
+
+/* Copy a PNG blob to the clipboard as an image (pasteable into the X
+ * composer). Throws when the Async Clipboard API or ClipboardItem is
+ * unavailable, or the browser denies the write — callers fall back to
+ * downloading the file instead. */
+async function copyPngToClipboard(blob) {
+  if (!navigator.clipboard || !navigator.clipboard.write ||
+      typeof ClipboardItem === 'undefined') {
+    throw new Error('clipboard image write unsupported');
+  }
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
 }
 
 /* Inline preview of the share card, rendered from the same canvas the

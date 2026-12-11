@@ -122,6 +122,62 @@ def mock_ohlc(page, fail=False):
                           body=json.dumps(OHLC_FIXTURES.get(days, OHLC_FIXTURES["1"])))
     page.route(OHLC_RE, handler)
 
+# --- Token-logo fixture -----------------------------------------------------
+# The share card draws the token's real logo onto a canvas, which needs
+# a CORS-clean image. Sandbox Chrome cannot egress to CoinGecko's image
+# hosts, so logo requests are route-mocked with a solid-orange PNG
+# served WITH Access-Control-Allow-Origin (mirroring
+# coin-images.coingecko.com, which sends ACAO:* when Origin is present;
+# assets.coingecko.com never sends it — app.js rewrites that host and
+# cache-busts with ?sc-cors=1 to dodge the no-CORS cache entry the
+# page's plain <img> creates). The orange avatar centre in the
+# downloaded card PNG proves the logo path; the failure mock proves
+# the letter-badge fallback still yields a downloadable card.
+import base64
+import struct
+import zlib
+
+def _solid_png(w, h, rgb):
+    def chunk(tag, data):
+        c = struct.pack(">I", len(data)) + tag + data
+        return c + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw))
+            + chunk(b"IEND", b""))
+
+LOGO_RGB = (249, 115, 22)  # orange — impossible to confuse with a verdict colour
+LOGO_PNG = _solid_png(200, 200, LOGO_RGB)
+LOGO_RE = re.compile(r"(coin-images|assets)\.coingecko\.com/")
+logo_requests = []
+
+def mock_logo(page, fail=False):
+    """Answer CoinGecko logo requests with the orange fixture + CORS
+    headers, or abort them all when fail=True (letter-badge path)."""
+    def handler(route):
+        logo_requests.append(route.request.url)
+        if fail:
+            route.abort()
+        else:
+            route.fulfill(status=200, content_type="image/png", body=LOGO_PNG,
+                          headers={"Access-Control-Allow-Origin": "*"})
+    page.route(LOGO_RE, handler)
+
+def png_pixel(page, path, x, y):
+    """Sample one pixel of a PNG file by decoding it in the page."""
+    b64 = base64.b64encode(open(path, "rb").read()).decode()
+    return page.evaluate("""async ([b64, x, y]) => {
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej;
+        img.src = 'data:image/png;base64,' + b64; });
+      const cv = document.createElement('canvas');
+      cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+      const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0);
+      const d = ctx.getImageData(x, y, 1, 1).data;
+      return [d[0], d[1], d[2]];
+    }""", [b64, x, y])
+
 chrome_candidates = glob.glob(os.path.expanduser(
     "~/workspace/long-tail-analytics/demo-video/work/chrome-linux64/chrome")) + \
     glob.glob(os.path.expanduser(
@@ -146,6 +202,7 @@ with sync_playwright() as pw:
     # ---------- Desktop ----------
     page = browser.new_page(viewport={"width": 1280, "height": 800})
     mock_ohlc(page)
+    mock_logo(page)
     preset_theme(page)
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -498,6 +555,18 @@ with sync_playwright() as pw:
     download.save_as(png_path)
     size = os.path.getsize(png_path)
     check("share: PNG card downloaded via save button", size > 10000, f"{download.suggested_filename} {size} bytes")
+    # The card avatar must be the token's real logo (orange fixture),
+    # not the letter badge: sample the avatar centre of the PNG.
+    centre = png_pixel(page, png_path, 150, 150)
+    check("share: card avatar is the real token logo, not a letter",
+          tuple(centre) == LOGO_RGB, f"centre pixel {centre}")
+    cors_reqs = [u for u in logo_requests if "sc-cors=1" in u]
+    check("share: canvas logo load is cache-busted on the CORS host",
+          bool(cors_reqs) and all("coin-images.coingecko.com" in u for u in cors_reqs),
+          cors_reqs[-1][:90] if cors_reqs else "no sc-cors request seen")
+    page.wait_for_selector("#card-slot canvas", timeout=15000)
+    page.locator("#card-slot canvas").screenshot(
+        path=os.path.join(SHOTS, "share-card-logo.png"))
     page.screenshot(path=os.path.join(SHOTS, "result-share-desktop.png"), full_page=True)
 
     # Share-flow branches, on throwaway pages with the share APIs stubbed
@@ -581,10 +650,33 @@ with sync_playwright() as pw:
 
     # Desktop regression case: canShare({files}) is TRUE (real desktop
     # Chrome behaviour) and navigator.share exists — the flow must still
-    # take the fallback because the device is not mobile.
-    fpage = browser.new_page(viewport={"width": 1280, "height": 800})
-    mock_ohlc(fpage)
-    fpage.add_init_script(SHARE_STUB + MM_STUB(False) + """
+    # take the desktop path because the device is not mobile. Desktop
+    # path (2026-12-11): copy the card PNG to the clipboard, then open
+    # the X intent; Ctrl+V in the composer attaches the image. No
+    # auto-download when the clipboard write succeeds.
+    CLIP_STUB_OK = """
+      window.__clipboardCalls = [];
+      try {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true,
+          value: { write: async function (items) {
+            window.__clipboardCalls.push({
+              count: items.length,
+              types: items[0] ? items[0].types : []
+            });
+          } } });
+      } catch (e) {}
+    """
+    CLIP_STUB_FAIL = """
+      window.__clipboardCalls = [];
+      try {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true,
+          value: { write: async function (items) {
+            window.__clipboardCalls.push({ count: items.length });
+            throw new Error('clipboard denied (stub)');
+          } } });
+      } catch (e) {}
+    """
+    DESKTOP_SHARE_STUB = """
       try {
         Object.defineProperty(navigator, 'share', { configurable: true,
           value: async function (data) {
@@ -593,24 +685,82 @@ with sync_playwright() as pw:
         Object.defineProperty(navigator, 'canShare', { configurable: true,
           value: function (data) { return !!(data && data.files && data.files.length); } });
       } catch (e) {}
-    """)
+    """
+    fpage = browser.new_page(viewport={"width": 1280, "height": 800})
+    mock_ohlc(fpage)
+    mock_logo(fpage)
+    fpage.add_init_script(SHARE_STUB + MM_STUB(False) + DESKTOP_SHARE_STUB + CLIP_STUB_OK)
+    fdownloads = []
+    fpage.on("download", lambda d: fdownloads.append(d.suggested_filename))
     open_result_page(fpage)
-    with fpage.expect_download(timeout=20000) as fdl:
-        fpage.click("#share-x")
-    fname = fdl.value.suggested_filename
-    check("shareflow[desktop]: fallback auto-downloads the card PNG despite canShare=true",
-          fname.startswith("survival-check-zerebro-") and fname.endswith(".png"), fname)
+    fpage.click("#share-x")
+    fpage.wait_for_selector("#share-fallback-hint:visible", timeout=20000)
+    clips = fpage.evaluate("window.__clipboardCalls")
+    check("shareflow[desktop]: card PNG copied to clipboard as image/png",
+          len(clips) == 1 and clips[0]["count"] == 1
+          and "image/png" in clips[0]["types"], str(clips))
     opened = fpage.evaluate("window.__openedUrls")
     check("shareflow[desktop]: fallback opens the X intent",
           len(opened) == 1 and opened[0].startswith("https://x.com/intent/post?text="),
           opened[0][:64] if opened else "none")
-    fpage.wait_for_selector("#share-fallback-hint:visible", timeout=5000)
     fhint = fpage.locator("#share-fallback-hint").inner_text()
-    check("shareflow[desktop]: fallback shows the attach hint",
-          "tap the 🖼 icon" in fhint and "attach it" in fhint, fhint.strip()[:80])
+    check("shareflow[desktop]: hint says press Ctrl+V (no tofu emoji)",
+          "Card image copied" in fhint and "Ctrl+V" in fhint
+          and "🖼" not in fhint, fhint.strip()[:80])
+    fpage.wait_for_timeout(500)
+    check("shareflow[desktop]: no auto-download when clipboard copy succeeds",
+          fdownloads == [], str(fdownloads))
     check("shareflow[desktop]: OS share sheet is never invoked on desktop",
           fpage.evaluate("window.__shareCalls.length") == 0)
     fpage.close()
+
+    # Desktop clipboard-failure case: clipboard.write rejects, so the
+    # flow must fall back to auto-downloading the PNG + saved hint.
+    gpage = browser.new_page(viewport={"width": 1280, "height": 800})
+    mock_ohlc(gpage)
+    mock_logo(gpage)
+    gpage.add_init_script(SHARE_STUB + MM_STUB(False) + DESKTOP_SHARE_STUB + CLIP_STUB_FAIL)
+    open_result_page(gpage)
+    with gpage.expect_download(timeout=20000) as gdl:
+        gpage.click("#share-x")
+    gname = gdl.value.suggested_filename
+    check("shareflow[desktop]: clipboard failure falls back to PNG download",
+          gname.startswith("survival-check-zerebro-") and gname.endswith(".png"), gname)
+    gopened = gpage.evaluate("window.__openedUrls")
+    check("shareflow[desktop]: clipboard failure still opens the X intent",
+          len(gopened) == 1 and gopened[0].startswith("https://x.com/intent/post?text="),
+          gopened[0][:64] if gopened else "none")
+    gpage.wait_for_selector("#share-fallback-hint:visible", timeout=5000)
+    ghint = gpage.locator("#share-fallback-hint").inner_text()
+    check("shareflow[desktop]: fallback hint says attach the saved image (no tofu emoji)",
+          "Card image saved" in ghint and "tap the image icon" in ghint
+          and "🖼" not in ghint, ghint.strip()[:80])
+    check("shareflow[desktop]: clipboard was attempted before the fallback",
+          gpage.evaluate("window.__clipboardCalls.length") == 1)
+    gpage.close()
+
+    # Logo failure path: every logo request aborts, so the card must
+    # fall back to the letter badge AND still download as a PNG.
+    lpage = browser.new_page(viewport={"width": 1280, "height": 800})
+    mock_ohlc(lpage)
+    mock_logo(lpage, fail=True)
+    lpage.on("pageerror", lambda e: errors.append("logofail: " + str(e)))
+    open_result_page(lpage)
+    lpage.wait_for_selector("#card-slot canvas", timeout=20000)
+    lpage.locator("#card-slot canvas").screenshot(
+        path=os.path.join(SHOTS, "share-card-fallback.png"))
+    with lpage.expect_download(timeout=20000) as ldl:
+        lpage.click("#save-card")
+    fb_path = os.path.join(SHOTS, "share-card-fallback-download.png")
+    ldl.value.save_as(fb_path)
+    # Avatar ring interior off-centre (clear of the letter glyph) is
+    # the verdict-green letter badge, not the orange logo fixture.
+    badge = png_pixel(lpage, fb_path, 118, 118)
+    check("share: logo failure falls back to letter badge, card still downloads",
+          os.path.getsize(fb_path) > 10000 and tuple(badge) != LOGO_RGB
+          and badge[1] > badge[0] and badge[1] > badge[2],
+          f"badge pixel {badge}, {os.path.getsize(fb_path)} bytes")
+    lpage.close()
 
     # Chart failure path: every OHLC request is aborted, so the chart
     # must degrade to its quiet unavailable note while the rest of the
