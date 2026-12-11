@@ -264,7 +264,7 @@ function renderWatchlist() {
   const box = $('#watch-list');
   if (!box) return;
   if (!watchlist.length) {
-    box.innerHTML = `<p class="watch-empty">No favorites yet — tap ☆ on any token to keep an eye on it here. 👀</p>`;
+    box.innerHTML = `<p class="watch-empty"><img src="./assets/mascot-head.png" alt="" aria-hidden="true"><span>No favorites yet — tap ☆ on any token to keep an eye on it here. 👀</span></p>`;
     return;
   }
   box.innerHTML = watchlist.map(e => {
@@ -759,8 +759,28 @@ async function drawShareCard(coin) {
     roundRect(x, 946, y - 19, Math.max(10, 170 * r.points / r.max), 16, 8); x.fill();
   });
   x.fillStyle = '#5b6480'; x.font = '700 25px system-ui, sans-serif';
-  x.fillText('🛟 Survival Check · Data: CoinGecko · Scores are signals, not financial advice', 84, 576);
+  // Lifebuoy drawn with arcs, not the lifebuoy emoji (tofu on older Windows).
+  drawLifebuoy(x, 98, 568, 14);
+  x.fillText('Survival Check · Data: CoinGecko · Scores are signals, not financial advice', 122, 576);
   return cv;
+}
+/* Red/white lifebuoy ring centered at (cx, cy), outer radius r. */
+function drawLifebuoy(x, cx, cy, r) {
+  const mid = r * 0.75, lw = r * 0.5;
+  x.save();
+  x.lineWidth = lw;
+  x.strokeStyle = '#ffffff';
+  x.beginPath(); x.arc(cx, cy, mid, 0, Math.PI * 2); x.stroke();
+  x.strokeStyle = '#ef4444';
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + i * Math.PI / 2; // red patches on the diagonals
+    x.beginPath(); x.arc(cx, cy, mid, a - Math.PI / 8, a + Math.PI / 8); x.stroke();
+  }
+  x.lineWidth = Math.max(1.5, r * 0.08);
+  x.strokeStyle = 'rgba(15,23,42,.18)';
+  x.beginPath(); x.arc(cx, cy, r - x.lineWidth / 2, 0, Math.PI * 2); x.stroke();
+  x.beginPath(); x.arc(cx, cy, r * 0.5 + x.lineWidth / 2, 0, Math.PI * 2); x.stroke();
+  x.restore();
 }
 function roundRect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
 function truncate(t, n) { return t.length > n ? t.slice(0, n - 1) + '…' : t; }

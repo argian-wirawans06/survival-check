@@ -6,7 +6,9 @@
 <title>Survival Check — Is this Solana token built to last?</title>
 <meta name="description" content="Type any Solana token and get a friendly 0–100 Survival Score: is it built to last, or about to die? Data by CoinGecko.">
 <meta name="color-scheme" content="light dark">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛟</text></svg>">
+<!-- Mascot crop, not the lifebuoy emoji: U+1F6DF (Emoji 14.0) is a tofu box
+     on older Windows emoji fonts. -->
+<link rel="icon" type="image/png" sizes="192x192" href="./assets/favicon.png">
 <script>
 /* Theme: saved choice wins; first visit follows the OS/browser preference.
  * Runs before the stylesheet paints so there is no flash of the wrong theme. */
@@ -24,7 +26,14 @@
 <body>
 <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">🌙</button>
 <header class="hero">
-  <div class="brand"><span class="brand-mark">🛟</span> Survival&nbsp;Check</div>
+  <!-- Titled mascot banner carries the branding (no separate brand line);
+       drawn art, not the lifebuoy emoji, which is tofu on older Windows fonts. -->
+  <picture>
+    <source srcset="./assets/mascot.webp" type="image/webp">
+    <img class="hero-banner" src="./assets/mascot.jpg" width="1840" height="700"
+         alt="Survival Check — a gecko mascot in a lifebuoy at sea">
+  </picture>
+
   <h1>Is this Solana token<br>built to last — or about to die?</h1>
   <p class="tagline">One friendly score, explained in plain words. No charts-degree required.</p>
 
