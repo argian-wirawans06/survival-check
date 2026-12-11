@@ -34,6 +34,11 @@
   --up: #15803d;
   --down: #dc2626;
   --amber: #d97706;
+  /* Desktop framing: sea wash outside the 920px panel + frame edge. */
+  --sea-tint: rgba(214, 240, 250, .38);
+  --sea-tint-deep: rgba(147, 205, 232, .55);
+  --frame: #e0d0ae;
+  --frame-shadow: rgba(28, 60, 90, .35);
 }
 /* Dark theme: deep navy surfaces, softened text, lifted accents.
    Brand hues stay, but violet/link lighten so they keep AA-ish contrast
@@ -66,6 +71,10 @@
   --up: #4ade80;
   --down: #f87171;
   --amber: #fbbf24;
+  --sea-tint: rgba(5, 12, 30, .55);
+  --sea-tint-deep: rgba(3, 8, 24, .78);
+  --frame: #35436e;
+  --frame-shadow: rgba(0, 0, 0, .65);
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -375,12 +384,17 @@ h2 { font-size: 1.28rem; font-weight: 900; margin: 0 0 4px; }
 .mkt-row .rank { font-weight: 900; color: var(--muted); width: 1.7em; text-align: center; flex: none; font-size: .9rem; }
 .mkt-row img { width: 32px; height: 32px; border-radius: 50%; background: var(--img-bg); flex: none; }
 .mkt-main { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
-.mkt-main .tname { font-weight: 800; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Names always show in full (Ren's rule) — they wrap, never ellipsize.
+ * A long pinned symbol (e.g. MANIFEST beside "Manifesting") used to
+ * squeeze the name into an ellipsis on mobile; now line 1 wraps and
+ * the symbol drops under the name instead. */
+.mkt-main .tname { font-weight: 800; line-height: 1.2; overflow-wrap: break-word; }
 .mkt-main .tsym { color: var(--muted); font-weight: 700; font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Market-row two-line layout: line 1 = name (flexible, ellipsizes only
-   when genuinely long) + symbol pinned beside it; line 2 = secondary
-   info (price, or on the New tab the badge + amber age label). */
-.mkt-line1 { display: flex; align-items: baseline; gap: .5em; min-width: 0; }
+/* Market-row two-line layout: line 1 = name (flexible, wraps in full)
+   + symbol beside it (wraps under the name when space runs out);
+   line 2 = secondary info (price, or on the New tab the badge +
+   amber age label). */
+.mkt-line1 { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .5em; min-width: 0; }
 .mkt-row .mkt-main .tname { flex: 0 1 auto; min-width: 0; }
 .mkt-line1 .tsym { flex: none; }
 .mkt-sub { display: flex; align-items: center; gap: .45em; font-size: .78rem; font-weight: 700; color: var(--muted); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -421,4 +435,57 @@ footer .fineprint { font-size: .8rem; }
      didn't line up. All sections now share the single 920px page
      width (see .hero), and at ~437px per row the names still fit. */
   .gauge { width: 230px; height: 230px; }
+}
+
+/* ---------- Desktop framing ----------
+ * Ren asked for a border + a different backdrop outside the page width
+ * on desktop. Once the viewport is wider than the 920px column plus
+ * breathing room, the mascot's sea (heavily blurred, tinted per theme)
+ * fills the gutters and hero/main/footer become one framed panel:
+ * solid theme background, visible frame edge, rounded corners, soft
+ * shadow. Below that width there are no gutters, so no frame — the
+ * page stays full-bleed and no width is eaten by double borders. */
+@media (min-width: 961px) {
+  body {
+    background-image:
+      linear-gradient(180deg, var(--sea-tint) 0%, var(--sea-tint-deep) 100%),
+      url("assets/sea-bg.jpg");
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+    background-color: var(--bg);
+  }
+  .hero, main, footer {
+    background: var(--bg);
+    border-left: 2px solid var(--frame);
+    border-right: 2px solid var(--frame);
+    box-shadow:
+      30px 0 60px -30px var(--frame-shadow),
+      -30px 0 60px -30px var(--frame-shadow);
+  }
+  /* The warm/cool glows move onto the panel's top section so the
+     framed page keeps its lit-from-above feel. */
+  .hero {
+    margin-top: 30px;
+    padding-top: 22px;
+    border-top: 2px solid var(--frame);
+    border-radius: 30px 30px 0 0;
+    background:
+      radial-gradient(600px 300px at 110% -60px, var(--glow-1) 0%, transparent 60%),
+      radial-gradient(700px 340px at -10% 40px, var(--glow-2) 0%, transparent 55%),
+      var(--bg);
+    box-shadow:
+      30px 0 60px -30px var(--frame-shadow),
+      -30px 0 60px -30px var(--frame-shadow),
+      0 -20px 48px -24px var(--frame-shadow);
+  }
+  footer {
+    margin-bottom: 30px;
+    border-bottom: 2px solid var(--frame);
+    border-radius: 0 0 30px 30px;
+    box-shadow:
+      30px 0 60px -30px var(--frame-shadow),
+      -30px 0 60px -30px var(--frame-shadow),
+      0 24px 48px -24px var(--frame-shadow);
+  }
 }
