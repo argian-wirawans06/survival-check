@@ -4,8 +4,7 @@
 
 🔗 **Live demo: https://survival-check.pages.dev**
 
-🎬 **Demo video (80 seconds):** <!-- TODO: paste the YouTube link here before submitting -->
-_(link to be added — video recorded, upload in progress)_
+🎬 **Demo video (95 seconds):** https://www.youtube.com/watch?v=F_vEFrhP4r4
 
 Survival Check is a mobile-first consumer web app that gives any Solana
 token a friendly **Survival Score (0–100)** and explains it in plain words —
@@ -320,7 +319,7 @@ shared Survival Score methodology, also created for this hackathon):
   full token names never ellipsized
 - **10–11 Dec** — daily snapshot refreshes; gecko **mascot hero
   banner** (Solana-coin edition) + favicon; desktop **sea framing**
-  (blurred ocean backdrop, bordered panel); 80-second demo video
+  (blurred ocean backdrop, bordered panel); 95-second demo video
 
 ## Attribution
 
